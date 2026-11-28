@@ -47,6 +47,17 @@ Knights can evolve their own files over time — ConfigMap seeds the initial sta
 | `KNIGHT_WORK_ROOT` | Per-task workspaces | `$KNIGHT_DATA_DIR/work` |
 | `KNIGHT_SESSIONS_ROOT` | Directory pi-knight lists and prunes session JSONL files in (see Session Persistence): the SDK writes sessions under its agent directory (`KNIGHT_DATA_DIR`), not here | `$KNIGHT_DATA_DIR/sessions` |
 | `MODELS_JSON_PATH` | Custom-model catalog | `$KNIGHT_DATA_DIR/models.json` |
+| `KNIGHT_SCRATCH_DIR` | Scratch root that is pruned (see below) | `$TMPDIR` if it is under `KNIGHT_DATA_DIR`, else `$KNIGHT_DATA_DIR/scratch` |
+| `KNIGHT_SCRATCH_MAX_AGE_HOURS` | Entries in the scratch root older than this are removed; `0` turns pruning off | `24` |
+
+#### Scratch pruning
+Shared by pi-knight and claude-knight (`packages/core`). At start-up, and then once an hour, every entry
+directly under the scratch root whose mtime is older than `KNIGHT_SCRATCH_MAX_AGE_HOURS` is removed (one log
+line `Pruned scratch` with `entries` and `bytes`). Symlinks are unlinked, never followed; nothing outside the
+scratch root is touched (the data root itself and `/` are refused as a root), and a directory held by a running
+task is skipped. Per-task workspaces under `KNIGHT_WORK_ROOT` are removed when the task ends. In claude-knight the
+task's `TMPDIR` is `<task dir>/.tmp`, so tool temp files (for example `go-build*`) go with the task directory.
+Go and npm caches, sessions, memory and cloned repositories are never pruned.
 
 ### LLM Configuration
 | Variable | Description | Default |

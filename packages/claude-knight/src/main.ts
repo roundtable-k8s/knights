@@ -3,6 +3,7 @@ import { hostname } from "node:os";
 import { checkAuth, checkRuntime } from "./auth.js";
 import { loadConfig, planReserveFromEnv, type KnightConfig } from "./config.js";
 import { introspectOptions } from "./session-source.js";
+import { startScratchPruner } from "@roundtable/knight-core";
 import { executeTask, sweepStaleWorkDirs } from "./knight.js";
 import { buildResultPayload, failedOutcome, invalidResultPayload, lostResultPayload } from "./result.js";
 import { refuseForReserve } from "./reserve-refusal.js";
@@ -46,6 +47,7 @@ export async function main(): Promise<void> {
   process.env["CLAUDE_CONFIG_DIR"] = config.claudeConfigDir;
   // Not awaited here: it overlaps the skills wait, and is awaited before the pull loop starts.
   const sweep = sweepStaleWorkDirs(config);
+  startScratchPruner(); // old files in the scratch root, at start-up and hourly; running tasks' dirs are held
   sweep.catch(() => {}); // a failure surfaces at the await below; this only avoids an unhandled rejection meanwhile
 
   log.info("Claude-Knight starting", {

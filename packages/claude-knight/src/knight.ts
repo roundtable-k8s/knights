@@ -102,6 +102,8 @@ export function buildOptions(
       // No interactive onboarding, auto-updates or telemetry prompts in a pod.
       DISABLE_AUTOUPDATER: "1",
       CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+      // Temp files of the task's tools (go-build, ...) land in the task dir and go with it.
+      ...(cwd !== config.workDir ? { TMPDIR: join(cwd, ".tmp") } : {}),
     }),
     stderr: (data: string) => log.debug("claude stderr", { data: data.slice(0, 2000) }),
   };
@@ -282,7 +284,7 @@ export async function executeTask(
     };
 
     try {
-      mkdirSync(cwd, { recursive: true });
+      mkdirSync(join(cwd, ".tmp"), { recursive: true });
       linkProjectConfig(config, cwd);
       const opened = openStream(task, config, abortController, resume, over, cwd);
       cleanup = opened.cleanup;

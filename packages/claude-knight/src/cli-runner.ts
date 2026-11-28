@@ -24,6 +24,7 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
+import { holdScratchPath } from "@roundtable/knight-core";
 import { buildChildEnv } from "./auth.js";
 import type { KnightConfig } from "./config.js";
 import { DISALLOWED_TOOLS, EXTRA_BUILTINS, loadMcpServers } from "./mcp-config.js";
@@ -143,6 +144,8 @@ export function buildCliInvocation(config: KnightConfig, opts: CliInvocationOpti
         // No interactive onboarding, auto-updates or telemetry prompts in a pod.
         DISABLE_AUTOUPDATER: "1",
         CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+        // Temp files of the task's tools land in the task dir and go with it.
+        ...(opts.cwd && opts.cwd !== config.workDir ? { TMPDIR: join(opts.cwd, ".tmp") } : {}),
       },
       opts.env ?? process.env,
       "cli",
@@ -355,7 +358,14 @@ export async function* runClaudeCli(prompt: string, inv: CliInvocation, signal: 
 /** Write the invocation's files into a fresh private temp dir; returns the cleanup. */
 export function makeTaskDir(): { dir: string; cleanup: () => void } {
   const dir = mkdtempSync(join(tmpdir(), "claude-knight-task-")); // mode 0700
-  return { dir, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
+  const release = holdScratchPath(dir); // the scratch prune must not remove it mid-task
+  return {
+    dir,
+    cleanup: () => {
+      release();
+      rmSync(dir, { recursive: true, force: true });
+    },
+  };
 }
 
 export function writeInvocationFiles(inv: CliInvocation): void {
