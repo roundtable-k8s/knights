@@ -24,6 +24,7 @@ export * from "./trace-context.js";
 export * from "./slots.js";
 export * from "./knight-request.js";
 export * from "./workdirs.js";
+export * from "./scratch.js";
 export * from "./skill-wait.js";
 export * from "./browser.js";
 export * from "./process-errors.js";
