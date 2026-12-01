@@ -72,6 +72,21 @@ ENV MISE_DATA_DIR=/data/.mise \
     MISE_SHARED_INSTALL_DIRS=/app/.mise/installs \
     MISE_YES=1
 
+# mise is a task runner here, not an installer: a knight's tools are pinned and
+# arrive through the Nix tools image, so mise must never resolve or install one
+# (the sandbox blocks the lookups and `mise run` would stall until the task
+# timeout). LOG_LEVEL=error hides the "Failed to resolve tool version list"
+# warnings that offline mode prints on every run. Repositories cloned under the
+# task working dirs are trusted, so `mise run` needs no `mise trust`: their
+# mise.toml tasks and [env] are code with the standing of a Makefile.
+ENV MISE_OFFLINE=1 \
+    MISE_TASK_RUN_AUTO_INSTALL=0 \
+    MISE_NOT_FOUND_AUTO_INSTALL=0 \
+    MISE_EXEC_AUTO_INSTALL=0 \
+    MISE_AUTO_INSTALL=0 \
+    MISE_LOG_LEVEL=error \
+    MISE_TRUSTED_CONFIG_PATHS=/data/work:/shared
+
 # Smoke check: baseline shims resolve offline from an empty data dir (shims, not
 # `mise exec`, which falls back to same-named binaries on the system PATH).
 RUN MISE_OFFLINE=1 MISE_DATA_DIR=/tmp/empty-mise MISE_CONFIG_FILE=/app/mise.toml sh -c 'for t in rg python yq; do /app/.mise/shims/$t --version || exit 1; done'
