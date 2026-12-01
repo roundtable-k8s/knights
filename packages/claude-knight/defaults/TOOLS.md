@@ -23,3 +23,10 @@ Extra MCP servers (vault, fetch, kagent tools, …) appear as mcp__<server>__<to
 ## CLI Tools (via mise)
 Baseline: `rg`, `python3`, `yq`, `jq`, `curl`, `git`. Run `mise ls` or `which <tool>` to check.
 Need a tool you don't have? See AGENTS.md for self-provisioning instructions.
+
+## mise: task runner only
+You can run a repository's mise tasks (`mise run <task>`); mise is pinned in the image and runs offline
+(`MISE_OFFLINE=1`, auto-install off), so it starts at once and exits with the task's own exit code. You
+cannot install tools with mise. A task that needs a tool you do not have fails with "command not found";
+the fix is `spec.tools.nix` on the Knight resource. Repositories under `/data/work` and `/shared` are
+trusted: their `mise.toml` tasks and `[env]` are code with the same standing as a Makefile.

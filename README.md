@@ -36,6 +36,8 @@ npm test --workspace packages/pi-knight
 
 Each package keeps its own `flake.nix` and `mise.toml` for now.
 
+mise in the knight images is a task runner, not an installer. The image pins its version and sets `MISE_OFFLINE=1` plus the auto-install settings to `0`, so `mise run <task>` never resolves or installs a tool (tools come from the Nix tools image; a missing one fails with "command not found" and is fixed with `spec.tools.nix`). `MISE_TRUSTED_CONFIG_PATHS=/data/work:/shared` trusts repositories cloned there; their mise tasks and `[env]` are code with the same standing as a Makefile. `MISE_LOG_LEVEL=error` hides the offline version-lookup warnings.
+
 ## Run a knight locally
 
 No cluster needed: Node 22 and a [`nats-server`](https://docs.nats.io/running-a-nats-service/introduction/installation) binary on `PATH` (or in `NATS_SERVER_BIN`). The [`nats` CLI](https://github.com/nats-io/natscli) is optional. Use three terminals at the repo root.
