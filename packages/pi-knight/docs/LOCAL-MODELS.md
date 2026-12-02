@@ -92,7 +92,10 @@ A chain step's `model:` override works on a local-endpoint knight: `ollama/<tag>
 that tag at the same endpoint, and the result's `model` field says so. The tag must already
 be pulled on the server. pi-knight checks it against `<base URL>/models` (a trailing
 `:latest` is ignored) and fails the task at once, naming the missing tag, if it is not
-listed or the list cannot be read. A hosted `provider/model` override still goes through
+listed, or if the endpoint does not answer with a model list (for example it returns an
+HTTP error). An empty list, or a body with no `data` array, cannot disprove the tag, so the
+task runs unchecked. The probe sends no API key, so an endpoint that requires one for
+`/models` rejects every override. A hosted `provider/model` override still goes through
 the catalogue.
 
 ## Not covered

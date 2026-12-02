@@ -134,7 +134,7 @@ test("isLocalModel: a hosted model sharing an env-registered provider name is no
 });
 
 test("strict (per-task override) on a local endpoint: served tag resolves, missing or misspelt tag fails naming it", async () => {
-  const server = createServer((req, res) => {
+  const server = createServer((_req, res) => {
     res.setHeader("content-type", "application/json");
     res.end(JSON.stringify({ data: [{ id: "qwen3.5:9b" }, { id: "qwen3.8:27b" }] }));
   });
