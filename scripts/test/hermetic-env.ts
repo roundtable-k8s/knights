@@ -4,7 +4,7 @@
 // variable the runtimes read before the test file runs. Tests that need a value
 // set it themselves, and process-level tests pass an explicit env to the child.
 const PREFIXES = ["ROUNDTABLE_", "KNIGHT_", "NATS_", "OTEL_", "CLAUDE_", "BROWSER_", "MODEL_"];
-const KEEP = new Set(["NATS_SERVER_BIN"]); // test tooling, not runtime config
+const KEEP = new Set(["NATS_SERVER_BIN", "KNIGHT_TEST_LOCAL_MODEL_URL", "KNIGHT_TEST_LOCAL_MODEL"]); // test tooling, not runtime config
 const NAMES = [
   "POD_NAME",
   "NODE_NAME",
