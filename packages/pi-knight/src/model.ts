@@ -64,6 +64,8 @@ export function outputTokenCap(modelLimit?: number): number {
  */
 const LOCAL_PROVIDER_BASE_URLS: Record<string, string> = {
   ollama: "http://localhost:11434/v1",
+  // Neutral prefix for any OpenAI-compatible server; 8080 is llama-server's default port.
+  local: "http://localhost:8080/v1",
 };
 
 /** Default context window advertised for a model that is not in any catalog. */
@@ -86,6 +88,7 @@ const envProviders = new Map<string, string>();
 export function isLocalModel(model: Pick<Model<Api>, "provider" | "baseUrl">): boolean {
   return (
     model.provider === "ollama" ||
+    model.provider === "local" ||
     (envProviders.has(model.provider) && envProviders.get(model.provider) === model.baseUrl) ||
     /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/i.test(model.baseUrl ?? "")
   );
