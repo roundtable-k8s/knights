@@ -197,6 +197,38 @@ export function splitRoutingSuffix(modelName: string): { base: string; suffix?: 
   return ROUTING_SUFFIXES.has(suffix) ? { base: modelName.slice(0, colonIdx), suffix } : { base: modelName };
 }
 
+const ENDPOINT_PROBE_TIMEOUT_MS = 5000;
+
+/**
+ * Strict-mode check for a per-task override on a local endpoint: the tag must be in the
+ * server's OpenAI-compatible `/models` list (a trailing `:latest` is ignored). Fails with a
+ * message naming the missing tag. If the list cannot be read as a list of ids, the tag
+ * cannot be disproved and is allowed through.
+ */
+async function assertServedByEndpoint(modelStr: string, modelName: string, baseUrl: string): Promise<void> {
+  let ids: string[];
+  try {
+    const res = await fetch(`${baseUrl}/models`, { signal: AbortSignal.timeout(ENDPOINT_PROBE_TIMEOUT_MS) });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const body = (await res.json()) as { data?: Array<{ id?: unknown }> };
+    ids = (body.data ?? []).map((m) => m.id).filter((x): x is string => typeof x === "string");
+  } catch (err) {
+    throw new Error(
+      `Cannot check model "${modelStr}": the model endpoint ${baseUrl}/models did not answer with a model list (${err instanceof Error ? err.message : String(err)})`,
+    );
+  }
+  if (ids.length === 0) {
+    log.warn("Endpoint lists no models; accepting per-task model unchecked", { baseUrl, model: modelName });
+    return;
+  }
+  const norm = (s: string) => s.replace(/:latest$/, "");
+  if (!ids.some((id) => id === modelName || norm(id) === norm(modelName))) {
+    throw new Error(
+      `Model "${modelName}" is not served by the model endpoint ${baseUrl} (not in its /models list); pull it on the server first. Available: ${ids.slice(0, 20).join(", ")}`,
+    );
+  }
+}
+
 /**
  * Resolve a model + auth for a "provider/model" string.
  *
@@ -209,9 +241,10 @@ export function splitRoutingSuffix(modelName: string): { base: string; suffix?: 
  * (LiteLLM/Ollama) with no models.json entry. When no auth is configured anywhere, a
  * dummy runtime key is set so the SDK reaches keyless local endpoints instead of bailing.
  *
- * With `strict`, a model missing from the catalog/models.json throws instead of falling
- * back to that local endpoint — used for per-task overrides, where a typo must be a task
- * error rather than a silent request to the wrong endpoint.
+ * With `strict`, a model missing from the catalog/models.json only falls back to the local
+ * endpoint if one is configured and its /models list contains the tag; otherwise it throws.
+ * Used for per-task overrides, where a typo must be a task error rather than a silent
+ * request to the wrong endpoint.
  */
 export async function resolveModel(
   modelStr: string,
@@ -257,9 +290,16 @@ export async function resolveModel(
   }
 
   if (!model && opts.strict) {
-    throw new Error(
-      `Unknown model "${modelStr}": not in the model catalog or models.json; use provider/model (e.g. "anthropic/claude-sonnet-4-5") or a configured local endpoint`,
-    );
+    const localUrl = localBaseUrlFromEnv();
+    if (!localUrl) {
+      throw new Error(
+        `Unknown model "${modelStr}": not in the model catalog or models.json; use provider/model (e.g. "anthropic/claude-sonnet-4-5") or a configured local endpoint`,
+      );
+    }
+    // A local endpoint is configured, so the tag may be a model served there. Only the
+    // server's /models list can tell a real tag from a typo; fall through to the local
+    // fallback below only when the tag is listed.
+    await assertServedByEndpoint(modelStr, modelName, localUrl);
   }
 
   if (!model) {
