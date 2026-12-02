@@ -14,7 +14,8 @@
  *     unless the model's Modelfile raises it, *regardless of the contextWindow we
  *     advertise*. A knight that thinks it has 131k tokens but is truncated to 2048
  *     degrades silently. We probe Ollama's native /api/show and warn loudly on a
- *     mismatch.
+ *     mismatch. Only on Ollama: llama.cpp / vLLM have no native API, so a server whose
+ *     /models says so is never sent Ollama-only calls (context comes from MODEL_CONTEXT_WINDOW).
  *
  * We talk to the same OpenAI-compatible `/models` endpoint the SDK's openai-completions
  * provider connects to, so a green reachability check means the SDK's own client should
@@ -48,8 +49,17 @@ export function isLocalEndpoint(model: Model<Api>): boolean {
   return isLocalModel(model) || LOCAL_HOST_RE.test(model.baseUrl);
 }
 
-/** True when the endpoint is Ollama specifically (enables the num_ctx probe). */
-function isOllama(model: Model<Api>): boolean {
+/** `owned_by` values of OpenAI-compatible servers that are known not to be Ollama. */
+const NON_OLLAMA_OWNERS = /^(llamacpp|llama\.cpp|llama-server|vllm|litellm|lmstudio)$/i;
+
+/**
+ * True when the endpoint may be Ollama (enables the native /api/ps and /api/show context
+ * probe). The `ollama/` prefix is only a "local endpoint" marker — it also fronts llama.cpp
+ * or vLLM, which answer 404 on Ollama's native API — so a server whose `/models` list says it
+ * is something else (`owned_by`) is never probed with Ollama-only calls.
+ */
+function isOllama(model: Model<Api>, owners: string[]): boolean {
+  if (owners.some((o) => NON_OLLAMA_OWNERS.test(o))) return false;
   return model.provider === "ollama" || model.baseUrl.includes(":11434");
 }
 
@@ -66,8 +76,8 @@ export async function preflightModel(model: Model<Api>): Promise<void> {
   const baseUrl = model.baseUrl.replace(/\/$/, "");
   log.info("Preflighting local model endpoint", { provider: model.provider, model: model.id, baseUrl });
 
-  await checkReachableAndModel(baseUrl, model); // fatal on unreachable
-  if (isOllama(model)) {
+  const owners = await checkReachableAndModel(baseUrl, model); // fatal on unreachable
+  if (isOllama(model, owners)) {
     await checkOllamaContext(baseUrl, model); // non-fatal: warn only
   }
 }
@@ -120,7 +130,7 @@ export async function preflightModelUntilReady(
 }
 
 /** Hit the OpenAI-compatible /models list: fatal if unreachable, warn if model absent. */
-async function checkReachableAndModel(baseUrl: string, model: Model<Api>): Promise<void> {
+async function checkReachableAndModel(baseUrl: string, model: Model<Api>): Promise<string[]> {
   let res: Response;
   try {
     res = await fetch(`${baseUrl}/models`, { signal: AbortSignal.timeout(PROBE_TIMEOUT_MS) });
@@ -140,17 +150,20 @@ async function checkReachableAndModel(baseUrl: string, model: Model<Api>): Promi
   }
 
   let ids: string[];
+  let owners: string[];
   try {
-    const body = (await res.json()) as { data?: Array<{ id?: unknown }> };
-    ids = (body.data ?? []).map((m) => m.id).filter((x): x is string => typeof x === "string");
+    const body = (await res.json()) as { data?: Array<{ id?: unknown; owned_by?: unknown }> };
+    const data = body.data ?? [];
+    ids = data.map((m) => m.id).filter((x): x is string => typeof x === "string");
+    owners = data.map((m) => m.owned_by).filter((x): x is string => typeof x === "string");
   } catch {
     log.warn("Preflight: /models returned unexpected JSON; skipping model-presence check", { baseUrl });
-    return;
+    return [];
   }
 
   if (ids.length === 0) {
     log.warn("Preflight: endpoint serves no models", { baseUrl });
-    return;
+    return owners;
   }
 
   if (modelIsPresent(model.id, ids)) {
@@ -159,11 +172,13 @@ async function checkReachableAndModel(baseUrl: string, model: Model<Api>): Promi
     // Tag normalization is fuzzy (e.g. "llama3.1" vs "llama3.1:latest"), so warn loudly
     // rather than hard-fail and risk bricking a pod on a false negative.
     log.warn(
-      "Preflight: configured model not found at endpoint — the first task will fail if the tag is wrong. " +
-        "Pull it (e.g. `ollama pull <model>`) or fix KNIGHT_MODEL.",
+      `Preflight: model "${model.id}" not found at endpoint ${baseUrl} — the first task will fail if the ` +
+        `name is wrong. Make the server serve it (e.g. \`ollama pull\`, or the llama-server preset name) ` +
+        `or fix KNIGHT_MODEL. Available: ${ids.slice(0, 20).join(", ")}`,
       { model: model.id, available: ids.slice(0, 20) },
     );
   }
+  return owners;
 }
 
 /** Compare requested model id against the endpoint's list, tolerating a `:latest` tag. */

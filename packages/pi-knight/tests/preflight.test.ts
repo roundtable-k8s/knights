@@ -194,3 +194,42 @@ test("preflightModelUntilReady: cloud endpoint resolves immediately with no retr
     restore();
   }
 });
+
+test("preflightModel: llama.cpp behind an ollama/ prefix makes no Ollama-only call and no 404", async () => {
+  const { calls, restore } = stubFetch((url) => {
+    if (url.endsWith("/v1/models")) {
+      return { ok: true, json: () => ({ object: "list", data: [{ id: "qwen3.8-27b", object: "model", owned_by: "llamacpp" }] }) };
+    }
+    return { ok: false, status: 404 }; // /api/show, /api/tags, /api/ps: llama-server has none
+  });
+  try {
+    await preflightModel(makeModel({ provider: "ollama", id: "qwen3.8-27b", baseUrl: "http://llama.ai.svc:8080/v1" }));
+    await preflightModel(makeModel({ provider: "ollama", id: "qwen3.8-27b", baseUrl: "http://llama.ai.svc:11434/v1" }));
+    assert.deepEqual([...new Set(calls)].sort(), ["http://llama.ai.svc:11434/v1/models", "http://llama.ai.svc:8080/v1/models"]);
+  } finally {
+    restore();
+  }
+});
+
+test("preflightModel: neutral local/ provider on a non-Ollama server only uses /v1/models", async () => {
+  const { calls, restore } = stubFetch((url) =>
+    url.endsWith("/v1/models") ? { ok: true, json: () => ({ data: [{ id: "qwen3.8-27b" }] }) } : { ok: false, status: 404 },
+  );
+  try {
+    await preflightModel(makeModel({ provider: "local", id: "qwen3.8-27b", baseUrl: "http://llama.ai.svc:8080/v1" }));
+    assert.deepEqual(calls, ["http://llama.ai.svc:8080/v1/models"]);
+  } finally {
+    restore();
+  }
+});
+
+test("preflightModel: Ollama whose /api/show and /api/ps 404 still passes", async () => {
+  const { restore } = stubFetch((url) =>
+    url.endsWith("/v1/models") ? { ok: true, json: () => ({ data: [{ id: "llama3.1:latest", owned_by: "library" }] }) } : { ok: false, status: 404 },
+  );
+  try {
+    await preflightModel(makeModel({ id: "llama3.1" })); // must not reject
+  } finally {
+    restore();
+  }
+});

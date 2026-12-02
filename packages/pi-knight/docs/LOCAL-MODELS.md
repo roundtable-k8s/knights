@@ -10,8 +10,8 @@ pi-knight uses the SDK's own mechanisms; there is no second one.
 
 | What | How |
 |------|-----|
-| Model | `spec.model` / `KNIGHT_MODEL` = `ollama/<tag>` (for example `ollama/qwen3:14b`). Any provider name that is not in the SDK catalogue or `models.json` is treated as an OpenAI-compatible endpoint. |
-| Base URL | `KNIGHT_MODEL_BASE_URL`, else `OPENAI_BASE_URL`, else `OPENAI_API_BASE`. The `ollama` provider defaults to `http://localhost:11434/v1`. The URL must end in `/v1`. |
+| Model | `spec.model` / `KNIGHT_MODEL` = `<prefix>/<name>`. Use `local/<name>` for any OpenAI-compatible server (for example `local/qwen3.8-27b` on llama.cpp's `llama-server`); `ollama/<tag>` (for example `ollama/qwen3:14b`) is an alias that behaves the same. The prefix is only a "local endpoint" marker: the name sent to the server is exactly what follows the first `/`. Any other provider name that is not in the SDK catalogue or `models.json` is also treated as an OpenAI-compatible endpoint. |
+| Base URL | `KNIGHT_MODEL_BASE_URL`, else `OPENAI_BASE_URL`, else `OPENAI_API_BASE`. The `ollama` provider defaults to `http://localhost:11434/v1`, `local` to `http://localhost:8080/v1` (llama-server's default port). The URL must end in `/v1`. |
 | Several models or exact limits | A `models.json` catalogue (the models path: `MODELS_JSON_PATH`, default `$KNIGHT_DATA_DIR/models.json`) instead of env. |
 | API key | None needed for `http://` endpoints; a placeholder is set when no auth exists for the provider. A keyless `models.json` provider on an `https://` URL is refused (see below). |
 
@@ -26,7 +26,16 @@ Optional tuning (all per knight, from env):
 | `TASK_TIMEOUT_MS` | `1800000` | Whole-task timeout. Keep it above the request timeout. |
 
 At start-up the knight probes `<base URL>/models` and fails fast, retrying with back-off, if
-the endpoint is unreachable or the model is not pulled.
+the endpoint is unreachable. If the model is not in the list it logs a warning naming the model
+and listing what the server offers.
+
+Only OpenAI-compatible calls (`/v1/models`, `/v1/chat/completions`) are made, so any compatible
+server works. The one Ollama-only extra, the `/api/ps` / `/api/show` check that `num_ctx` covers
+`MODEL_CONTEXT_WINDOW`, runs only against Ollama (port 11434 or the `ollama/` prefix) and is
+skipped when `/v1/models` reports another server (`owned_by` of `llamacpp`, `vllm`, ...). If
+those endpoints are absent on an Ollama the probe continues without them. On llama.cpp the context size
+is fixed per model by the server, so set `MODEL_CONTEXT_WINDOW` to it; reasoning arrives in
+`reasoning_content`, so set `MODEL_REASONING=true` for reasoning models.
 
 **Keyless `models.json` providers on `https://` URLs are refused.** A hosted-looking model
 (a `models.json` entry whose base URL starts with `https://`) with no credentials fails at
@@ -60,6 +69,23 @@ spec:
     - name: MODEL_REQUEST_TIMEOUT_MS
       value: "1200000"
   # No OPENROUTER_API_KEY / ANTHROPIC_API_KEY secret is mounted.
+```
+
+## Example: llama.cpp (`llama-server`)
+
+```yaml
+spec:
+  model: local/qwen3.8-27b        # the server's preset name, sent unchanged
+  egress:
+    allowedServices:
+      - name: llama-cpp
+        namespace: ai
+        ports: [8080]
+  env:
+    - name: KNIGHT_MODEL_BASE_URL
+      value: http://llama-cpp.ai.svc.cluster.local:8080/v1
+    - name: MODEL_CONTEXT_WINDOW
+      value: "65536"              # what llama-server serves for this model
 ```
 
 ## What works, and what does not

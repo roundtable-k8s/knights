@@ -115,6 +115,10 @@ test("local model env: base URL precedence, context window and request timeout",
   assert.equal(loadConfig({ ...env, MODEL_REQUEST_TIMEOUT_MS: "1800000" }).modelRequestTimeoutMs, 1800000);
 });
 
+test("isLocalModel is true for the neutral local/ prefix", () => {
+  assert.equal(isLocalModel({ provider: "local", baseUrl: "http://llama.ai.svc:8080/v1" }), true);
+});
+
 test("isLocalModel is false for hosted providers", () => {
   assert.equal(isLocalModel({ provider: "openrouter", baseUrl: "https://openrouter.ai/api/v1" }), false);
   assert.equal(isLocalModel({ provider: "ollama", baseUrl: "http://ollama-pool.ai.svc:11434/v1" }), true);
