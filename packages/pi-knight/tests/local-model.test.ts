@@ -132,3 +132,27 @@ test("isLocalModel: a hosted model sharing an env-registered provider name is no
     else process.env.KNIGHT_MODEL_BASE_URL = saved;
   }
 });
+
+test("strict (per-task override) on a local endpoint: served tag resolves, missing or misspelt tag fails naming it", async () => {
+  const server = createServer((req, res) => {
+    res.setHeader("content-type", "application/json");
+    res.end(JSON.stringify({ data: [{ id: "qwen3.5:9b" }, { id: "qwen3.8:27b" }] }));
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
+  const url = `http://127.0.0.1:${(server.address() as { port: number }).port}/v1`;
+  const saved = process.env.KNIGHT_MODEL_BASE_URL;
+  process.env.KNIGHT_MODEL_BASE_URL = url;
+  try {
+    const other = await resolveModel("ollama/qwen3.8:27b", { strict: true });
+    assert.equal(other.model.id, "qwen3.8:27b");
+    const own = await resolveModel("ollama/qwen3.5:9b", { strict: true });
+    assert.equal(own.model.id, "qwen3.5:9b");
+    await assert.rejects(resolveModel("ollama/qwen3.8:28b", { strict: true }), /"qwen3\.8:28b" is not served/);
+    delete process.env.KNIGHT_MODEL_BASE_URL;
+    await assert.rejects(resolveModel("ollama/qwen3.8:27b", { strict: true }), /Unknown model/);
+  } finally {
+    if (saved === undefined) delete process.env.KNIGHT_MODEL_BASE_URL;
+    else process.env.KNIGHT_MODEL_BASE_URL = saved;
+    server.close();
+  }
+});

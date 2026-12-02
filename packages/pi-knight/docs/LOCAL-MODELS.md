@@ -86,7 +86,16 @@ The task result carries `model` (the model that ran, for example `ollama/qwen3:1
 `billing: "local"`, `cost: 0` and token counts. The same `billing` label is on the
 `roundtable_knight_llm_cost_usd_total` metric.
 
+## Per-task model override
+
+A chain step's `model:` override works on a local-endpoint knight: `ollama/<tag>` runs on
+that tag at the same endpoint, and the result's `model` field says so. The tag must already
+be pulled on the server. pi-knight checks it against `<base URL>/models` (a trailing
+`:latest` is ignored) and fails the task at once, naming the missing tag, if it is not
+listed or the list cannot be read. A hosted `provider/model` override still goes through
+the catalogue.
+
 ## Not covered
 
-Routing between local and hosted models per task, deploying or sizing the model server, and
+Routing between local and hosted models per task (beyond the override above), deploying or sizing the model server, and
 claude-knight (it runs the Claude Code CLI).
