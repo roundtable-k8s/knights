@@ -73,7 +73,8 @@ per-task model override (marked `todo` until #382 lands). It needs two variables
 - `KNIGHT_TEST_LOCAL_MODEL`: a tag that is already pulled
 
 Run it with `npm run test:live` from the repo root. With either variable unset the tests are
-reported as skipped (also under `npm test`), and CI never runs them. The tier only runs inference
+reported as skipped under `npm test`, and CI never runs them; `npm run test:live` itself exits 1 in
+that case so an all-skipped run cannot pass for a live one. The tier only runs inference
 and read-only calls; it never pulls, creates or deletes a model. It sends a few short prompts with
 a 512-token output cap and a hard per-test timeout, because the server is shared.
 

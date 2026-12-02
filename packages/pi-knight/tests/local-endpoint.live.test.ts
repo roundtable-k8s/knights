@@ -40,6 +40,7 @@ test("live: a task on the configured model completes with local billing", { skip
   const { executeTask, config } = await loadKnight();
   const r = await executeTask("Reply with the single word: pong", config);
   assert.equal(r.success, true, r.error);
+  // r.model is the model the task asked for, not proof of which one answered.
   assert.equal(r.model.includes(TAG!), true, `model ${r.model}`);
   assert.equal(r.billing, "local");
   assert.equal(r.cost, 0);
@@ -55,19 +56,45 @@ test("live: a task needing one tool call makes a structured call and uses the re
   assert.match(r.result, /LIVE-TIER-7731/);
 });
 
-test("live: the start-up probe passes for a pulled model", { skip, timeout: 30_000 }, async () => {
+// Run the probe with the logger captured, so the test sees the "model not found" warning.
+async function probeWarnings(modelTag: string): Promise<string[]> {
+  const { setLogStream } = await import("@roundtable/knight-core");
   const { resolveModel } = await import("../src/model.ts");
   const { preflightModel } = await import("../src/preflight.ts");
-  const { model } = await resolveModel(`ollama/${TAG}`);
-  await preflightModel(model);
+  const lines: string[] = [];
+  setLogStream({ write: (c: string | Uint8Array) => (lines.push(String(c)), true) } as unknown as NodeJS.WritableStream);
+  try {
+    const { model } = await resolveModel(`ollama/${modelTag}`);
+    await preflightModel(model);
+  } finally {
+    setLogStream(process.stdout);
+  }
+  return lines.map((l) => JSON.parse(l)).filter((e) => e.level === "warn").map((e) => String(e.msg) + " " + JSON.stringify(e));
+}
+
+test("live: the start-up probe does not warn for a pulled model", { skip, timeout: 30_000 }, async () => {
+  const warnings = await probeWarnings(TAG!);
+  assert.equal(warnings.some((w) => /not found at endpoint/.test(w)), false, warnings.join("\n"));
+});
+
+test("live: the start-up probe warns and names a model that is not pulled", { skip, timeout: 30_000 }, async () => {
+  const warnings = await probeWarnings("live-tier-not-pulled:0b");
+  assert.equal(warnings.some((w) => /not found at endpoint/.test(w) && /live-tier-not-pulled/.test(w)), true, warnings.join("\n"));
 });
 
 test("live: a model that is not pulled fails and the error names the tag", { skip, timeout: TIMEOUT }, async () => {
   const { executeTask, config } = await loadKnight();
   const missing = "live-tier-not-pulled:0b";
-  const r = await executeTask("Reply with the single word: pong", { ...config, knightModel: `ollama/${missing}` });
-  assert.equal(r.success, false);
-  assert.match(`${r.error ?? ""} ${r.result}`, /live-tier-not-pulled/);
+  // The server's error text is unverified: accept a failed result or a thrown error, as long as it names the tag.
+  let text: string;
+  try {
+    const r = await executeTask("Reply with the single word: pong", { ...config, knightModel: `ollama/${missing}` });
+    assert.equal(r.success, false);
+    text = `${r.error ?? ""} ${r.result}`;
+  } catch (e) {
+    text = String((e as Error)?.message ?? e);
+  }
+  assert.match(text, /live-tier-not-pulled/);
 });
 
 // Per-task model override (#382): the real server rejects it today. `todo` keeps it reported
