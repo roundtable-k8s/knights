@@ -35,11 +35,15 @@ export interface KnightCard {
     taskSubject?: string;
     phase?: string;
     readyReplicas?: number;
+    /** Deprecated: `spec.suspend` only. Scale-to-zero shows as `phase: Suspended`. */
     suspended?: boolean;
+    /** `ready`, `asleep`, `suspended` or `notReady` (roundtable#1200). Absent on older cards. */
+    availability?: string;
   };
 }
 
-export type KnightStatus = "ready" | "suspended" | "not ready";
+/** `asleep`: scaled to zero; a task wakes it. `suspended`: `spec.suspend`; a task does not wake it. */
+export type KnightStatus = "ready" | "asleep" | "suspended" | "not ready";
 
 export interface FindKnightsQuery {
   /** Case-insensitive text matched against name, description and skill descriptions. */
@@ -48,7 +52,7 @@ export interface FindKnightsQuery {
   domain?: string;
   /** A skill id or tag. */
   skill?: string;
-  /** List suspended (scaled to zero) knights too. Default true: a task to them waits until they wake. */
+  /** Include knights with spec-suspended (`suspended`) status too. Asleep knights are always listed. Default true. */
   includeSuspended?: boolean;
 }
 
@@ -67,7 +71,7 @@ export const NO_ROSTER = "No roster available: this knight has no agent cards (R
 
 export const FIND_KNIGHTS_DESCRIPTION = [
   "List the other knights at your table from their agent cards: name, domain, description, skills and status",
-  "(ready, suspended, not ready; 'live' when a pod answered just now).",
+  "(ready, asleep = scaled to zero and wakes on a task, suspended = paused and does not wake, not ready; 'live' when a pod answered just now).",
   "Filter by free-text query, exact domain or skill id/tag. Call it before delegating with nats_request.",
 ].join(" ");
 
@@ -79,7 +83,7 @@ export const FIND_KNIGHTS_PARAMS = {
   query: "Free text matched (case-insensitive) against knight names, descriptions and skill descriptions",
   domain: "Only knights with this exact task domain (e.g. 'security')",
   skill: "Only knights with a skill of this id or tag",
-  includeSuspended: "Include suspended (scaled to zero) knights; tasks to them wait until they wake. Default true",
+  includeSuspended: "Include paused (suspended) knights; asleep knights (scaled to zero) are always listed and wake when sent a task. Default true",
 } as const;
 
 const lc = (s: string | undefined) => (s ?? "").toLowerCase();
@@ -89,10 +93,22 @@ export function cardKnight(card: KnightCard): string {
   return card.roundtable?.knight || card.name;
 }
 
+/** The status of a card: `roundtable.availability` when the operator sets it, else derived from suspended, readyReplicas and phase. */
 export function cardStatus(card: KnightCard): KnightStatus {
   const rt = card.roundtable ?? {};
+  switch (rt.availability) {
+    case "ready":
+      return "ready";
+    case "asleep":
+      return "asleep";
+    case "suspended":
+      return "suspended";
+    case "notReady":
+      return "not ready";
+  }
   if (rt.suspended) return "suspended";
   if ((rt.readyReplicas ?? 0) > 0 || rt.phase === "Ready") return "ready";
+  if (rt.phase === "Suspended") return "asleep";
   return "not ready";
 }
 

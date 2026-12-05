@@ -66,7 +66,8 @@ unset) `domain` stays required.
 ### `find_knights`
 
 Lists the other knights at your table from their agent cards (NATS KV `KNIGHT_CARDS_BUCKET`, keys
-`<table>.<knight>`): name, domain, description, matching skills and status (`ready`, `suspended`,
+`<table>.<knight>`): name, domain, description, matching skills and status (`ready`, `asleep`
+(scaled to zero; a task wakes it), `suspended` (paused by `spec.suspend`; a task does not wake it),
 `not ready`; plus `live` when a pod answers `$SRV.PING.roundtable-knight` within 300 ms).
 
 ```
@@ -75,7 +76,7 @@ Params (all optional):
   query: "cve"             (case-insensitive: name, description, skill descriptions)
   domain: "security"       (exact)
   skill: "cve-triage"      (skill id or tag)
-  includeSuspended: true   (default)
+  includeSuspended: true   (default; paused knights only, asleep knights are always listed)
 ```
 
 The cards are cached by a KV watch on `<table>.*` started at boot; until it has loaded, calls read
