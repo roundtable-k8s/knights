@@ -88,6 +88,24 @@ spec:
       value: "65536"              # what llama-server serves for this model
 ```
 
+## Reasoning effort
+
+Some chat templates accept only some effort levels. Qwen4 on llama.cpp takes `low`, `high` and
+`xhigh`; `minimal` or `medium` is answered with HTTP 400. At boot the preflight asks
+`GET <server root>/props?model=<id>` (the server root is the base URL without `/v1`) and keeps
+`chat_template_caps.reasoning_effort_levels`. A thinking level that is not in that list is
+clamped to the next lower supported level, or to the lowest supported one (`medium` and `minimal`
+become `low`, `max` becomes `xhigh`), and one warning is logged with the requested level, the level
+sent and the model. This covers `KNIGHT_THINKING` / `KNIGHT_EFFORT`, a task's `effort` and a
+sub-agent's `thinking`. `off` is never changed. A server without `/props` (Ollama, vLLM, a 404, a
+reply with no `chat_template_caps`), or one that is not reachable at `/props` from the knight, leaves
+levels unchanged. Only the endpoint preflighted at boot is known: a per-task model override on
+another endpoint is not clamped.
+
+For a local model pi-knight registers the model with `supportsReasoningEffort: false`, so the SDK
+sends no `reasoning_effort` and no `enable_thinking` for any level, `off` included. The conflict
+`enable_thinking=false` with a default `reasoning_effort` therefore cannot come from pi-knight.
+
 ## What works, and what does not
 
 pi-knight is a tool-using agent: every useful task needs structured OpenAI `tool_calls`.

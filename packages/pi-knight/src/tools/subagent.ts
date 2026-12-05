@@ -8,6 +8,7 @@
 import { Type } from "typebox";
 import type { AgentToolResult } from "@earendil-works/pi-agent-core";
 import { createAgentSession, DefaultResourceLoader, defineTool, type AgentSession } from "@earendil-works/pi-coding-agent";
+import { clampEffortForModel } from "../reasoning-effort.js";
 import type { ThinkingLevel } from "@earendil-works/pi-agent-core";
 import { isLocalModel, resolveModel, createTrustedSettingsManager } from "../model.js";
 import { dataPaths } from "../config.js";
@@ -61,9 +62,10 @@ type SubagentSession = { session: AgentSession; local: boolean };
 type SubagentSessionFactory = (modelStr: string, thinkingLevel: ThinkingLevel, systemPrompt: string) => Promise<SubagentSession>;
 
 /** Resolve the model and create a fresh, ephemeral sub-agent session. */
-const createSubagentSession: SubagentSessionFactory = async (modelStr, thinkingLevel, systemPrompt) => {
+const createSubagentSession: SubagentSessionFactory = async (modelStr, requestedLevel, systemPrompt) => {
   // Shared resolution — same model/auth handling as the parent knight.
   const { model, modelRuntime } = await resolveModel(modelStr);
+  const thinkingLevel = clampEffortForModel(model, requestedLevel);
 
   const { dataDir } = dataPaths();
   const settingsManager = createTrustedSettingsManager(dataDir, dataDir);
