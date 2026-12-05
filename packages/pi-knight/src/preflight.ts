@@ -24,6 +24,7 @@
 import type { Api, Model } from "@earendil-works/pi-ai";
 import { log } from "@roundtable/knight-core";
 import { isLocalModel } from "./model.js";
+import { setSupportedEfforts } from "./reasoning-effort.js";
 
 const PROBE_TIMEOUT_MS = 5000;
 
@@ -52,6 +53,9 @@ export function isLocalEndpoint(model: Model<Api>): boolean {
 /** `owned_by` values of OpenAI-compatible servers that are known not to be Ollama. */
 const NON_OLLAMA_OWNERS = /^(llamacpp|llama\.cpp|llama-server|vllm|litellm|lmstudio)$/i;
 
+/** `owned_by` values reported by llama.cpp's llama-server. */
+const LLAMACPP_OWNERS = /^(llamacpp|llama\.cpp|llama-server)$/i;
+
 /**
  * True when the endpoint may be Ollama (enables the native /api/ps and /api/show context
  * probe). The `ollama/` prefix is only a "local endpoint" marker — it also fronts llama.cpp
@@ -79,6 +83,34 @@ export async function preflightModel(model: Model<Api>): Promise<void> {
   const owners = await checkReachableAndModel(baseUrl, model); // fatal on unreachable
   if (isOllama(model, owners)) {
     await checkOllamaContext(baseUrl, model); // non-fatal: warn only
+  } else if (owners.some((o) => LLAMACPP_OWNERS.test(o))) {
+    await probeReasoningEfforts(baseUrl, model); // non-fatal: llama.cpp only, silent on failure
+  }
+}
+
+/**
+ * llama.cpp advertises the reasoning-effort levels the model's chat template accepts on
+ * `GET /props?model=<id>` (`chat_template_caps.reasoning_effort_levels`). Keep them so later
+ * requests are clamped to a supported level instead of failing with a 400. Any failure
+ * (404, other server, missing field) leaves the levels unknown and behaviour unchanged.
+ */
+async function probeReasoningEfforts(baseUrl: string, model: Model<Api>): Promise<void> {
+  // /props lives beside /v1, not under it.
+  const root = baseUrl.replace(/\/v1$/, "");
+  let levels: unknown;
+  try {
+    const res = await fetch(`${root}/props?model=${encodeURIComponent(model.id)}`, {
+      signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
+    });
+    if (!res.ok) return;
+    const body = (await res.json()) as { chat_template_caps?: { reasoning_effort_levels?: unknown } };
+    levels = body?.chat_template_caps?.reasoning_effort_levels;
+  } catch {
+    return;
+  }
+  setSupportedEfforts(model, levels);
+  if (Array.isArray(levels) && levels.length > 0) {
+    log.info("Preflight: model's chat template accepts these reasoning efforts", { model: model.id, levels });
   }
 }
 

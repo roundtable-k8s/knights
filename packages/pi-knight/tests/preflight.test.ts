@@ -205,7 +205,13 @@ test("preflightModel: llama.cpp behind an ollama/ prefix makes no Ollama-only ca
   try {
     await preflightModel(makeModel({ provider: "ollama", id: "qwen3.8-27b", baseUrl: "http://llama.ai.svc:8080/v1" }));
     await preflightModel(makeModel({ provider: "ollama", id: "qwen3.8-27b", baseUrl: "http://llama.ai.svc:11434/v1" }));
-    assert.deepEqual([...new Set(calls)].sort(), ["http://llama.ai.svc:11434/v1/models", "http://llama.ai.svc:8080/v1/models"]);
+    // Only OpenAI-compatible /models plus llama.cpp's /props (the 404 is ignored).
+    assert.deepEqual([...new Set(calls)].sort(), [
+      "http://llama.ai.svc:11434/props?model=qwen3.8-27b",
+      "http://llama.ai.svc:11434/v1/models",
+      "http://llama.ai.svc:8080/props?model=qwen3.8-27b",
+      "http://llama.ai.svc:8080/v1/models",
+    ]);
   } finally {
     restore();
   }
@@ -229,6 +235,48 @@ test("preflightModel: Ollama whose /api/show and /api/ps 404 still passes", asyn
   );
   try {
     await preflightModel(makeModel({ id: "llama3.1" })); // must not reject
+  } finally {
+    restore();
+  }
+});
+
+import { supportedEfforts } from "../src/reasoning-effort.ts";
+
+const llamaModel = () => makeModel({ id: "qwen4", provider: "local", baseUrl: "http://llama.ai.svc:8080/v1" });
+const modelsList = { data: [{ id: "qwen4", owned_by: "llamacpp" }] };
+
+test("preflightModel: reads reasoning_effort_levels from llama.cpp /props", async () => {
+  const { calls, restore } = stubFetch((url) =>
+    url.includes("/props")
+      ? { ok: true, json: () => ({ chat_template_caps: { reasoning_effort_levels: ["low", "high", "xhigh"] } }) }
+      : { ok: true, json: () => modelsList });
+  try {
+    const m = llamaModel();
+    await preflightModel(m);
+    assert.ok(calls.includes("http://llama.ai.svc:8080/props?model=qwen4"));
+    assert.deepEqual(supportedEfforts(m), ["low", "high", "xhigh"]);
+  } finally {
+    restore();
+  }
+});
+
+test("preflightModel: /props without chat_template_caps leaves levels unknown", async () => {
+  const { restore } = stubFetch((url) => (url.includes("/props") ? { ok: true, json: () => ({}) } : { ok: true, json: () => modelsList }));
+  try {
+    const m = llamaModel();
+    await preflightModel(m);
+    assert.equal(supportedEfforts(m), undefined);
+  } finally {
+    restore();
+  }
+});
+
+test("preflightModel: /props 404 is ignored", async () => {
+  const { restore } = stubFetch((url) => (url.includes("/props") ? { ok: false, status: 404 } : { ok: true, json: () => modelsList }));
+  try {
+    const m = llamaModel();
+    await preflightModel(m);
+    assert.equal(supportedEfforts(m), undefined);
   } finally {
     restore();
   }

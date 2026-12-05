@@ -8,6 +8,7 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import { isLocalModel, resolveModel, createTrustedSettingsManager, type ResolvedModel } from "./model.js";
 import { dataPaths, type KnightConfig } from "./config.js";
+import { clampEffortForModel } from "./reasoning-effort.js";
 import { sessionMessages } from "./runtime-metrics.js";
 import { SessionSpans } from "./spans.js";
 import { forceRemoveTree, type Effort, log, memoryPromptSection, resolveMemoryPaths, type Subscribable, type TaskActivity } from "@roundtable/knight-core";
@@ -229,7 +230,7 @@ async function createSession(config: KnightConfig, cwd: string): Promise<AgentSe
   setNatsPrefix(config.natsResultsPrefix.replace(/\.results$/, ""));
   setParentModel(config.knightModel);
 
-  const thinkingLevel = config.thinkingLevel ?? "off";
+  const thinkingLevel = clampEffortForModel(model, config.thinkingLevel ?? "off");
 
   // createAgentSession does not reload a caller-supplied loader: reload() is what discovers
   // skills and loads the inline tool-hook extension.
@@ -472,7 +473,7 @@ export async function executeTask(
         throw new Error(`Cannot use model "${taskModel}": ${err instanceof Error ? err.message : String(err)}`);
       }
     }
-    if (opts.effort) sess.setThinkingLevel(opts.effort);
+    if (opts.effort) sess.setThinkingLevel(clampEffortForModel(override?.model ?? sess.model, opts.effort));
     opts.activity?.attach(sess, (e) => onSessionEvent(opts.activity!, e));
     ranModel = resolvedModelName(override?.model ?? sess.model, modelUsed);
     // chat / execute_tool spans under the task's invoke_agent span (no-ops without an SDK).
