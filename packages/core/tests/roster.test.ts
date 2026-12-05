@@ -96,6 +96,31 @@ describe("filterKnights", () => {
     assert.equal(cardStatus({ name: "x", roundtable: { readyReplicas: 2, suspended: true } }), "suspended");
   });
 
+  it("reports a scaled-to-zero knight (phase Suspended, spec.suspend false) as asleep, not not ready", () => {
+    const asleep = { name: "x", roundtable: { phase: "Suspended", suspended: false, readyReplicas: 0 } };
+    assert.equal(cardStatus(asleep), "asleep");
+    assert.equal(cardStatus({ name: "x", roundtable: { phase: "Pending", readyReplicas: 0 } }), "not ready");
+  });
+
+  it("uses roundtable.availability when the card carries it", () => {
+    const withAvailability = (availability: string, rt: NonNullable<KnightCard["roundtable"]> = {}) =>
+      cardStatus({ name: "x", roundtable: { availability, ...rt } });
+    assert.equal(withAvailability("ready", { readyReplicas: 0 }), "ready");
+    assert.equal(withAvailability("asleep", { phase: "Ready", readyReplicas: 1 }), "asleep");
+    assert.equal(withAvailability("suspended", { readyReplicas: 1 }), "suspended");
+    assert.equal(withAvailability("notReady", { phase: "Ready", readyReplicas: 1 }), "not ready");
+  });
+
+  it("keeps asleep knights when includeSuspended is false and drops spec-suspended ones", () => {
+    const cards = [
+      card("sleepy", "ops", {}, { phase: "Suspended", suspended: false, readyReplicas: 0 }),
+      card("paused", "ops", {}, { phase: "Suspended", suspended: true, readyReplicas: 0 }),
+    ];
+    const kept = filterKnights(cards, { includeSuspended: false }, "lancelot");
+    assert.deepEqual(names(kept), ["sleepy"]);
+    assert.equal(kept[0]!.status, "asleep");
+  });
+
   it("formats a compact list", () => {
     const text = formatKnightMatches(filterKnights(FIXTURE, { domain: "security" }, "lancelot").map((m) => ({ ...m, live: true })));
     assert.match(text, /^1 knight\(s\) at your table:/);
