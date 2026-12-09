@@ -13,17 +13,17 @@
     "test:hermetic": "ROUNDTABLE_TABLE=x KNIGHT_NAME=y NATS_URL=nats://127.0.0.1:4222 METRICS_PORT=3000 OTEL_SDK_DISABLED=false SUBSCRIBE_TOPICS=rt.tasks.x TASK_TIMEOUT_MS=1000 POD_NAMESPACE=x npm test"
   },
   "dependencies": {
-    "@earendil-works/pi-agent-core": "^1.6.0",
+    "@earendil-works/pi-agent-core": "^1.8.0",
     "@earendil-works/pi-ai": "^1.6.0",
-    "@earendil-works/pi-coding-agent": "^1.6.0",
-    "@opentelemetry/api": "^1.9.1",
+    "@earendil-works/pi-coding-agent": "^1.8.0",
+    "@opentelemetry/api": "^1.10.0",
     "@roundtable/knight-core": "*",
     "prom-client": "^15.1.3",
-    "typebox": "^1.3.27",
-    "undici": "^8.12.4"
+    "typebox": "^1.4.8",
+    "undici": "^8.14.1"
   },
   "devDependencies": {
-    "@opentelemetry/sdk-metrics": "^3.1.1",
+    "@opentelemetry/sdk-metrics": "^3.1.2",
     "@opentelemetry/sdk-trace-base": "^2.12.1",
     "@types/node": "^22.19.19",
     "tsx": "^4.22.4",
