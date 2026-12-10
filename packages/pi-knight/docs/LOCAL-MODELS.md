@@ -106,6 +106,24 @@ For a local model pi-knight registers the model with `supportsReasoningEffort: f
 sends no `reasoning_effort` and no `enable_thinking` for any level, `off` included. The conflict
 `enable_thinking=false` with a default `reasoning_effort` therefore cannot come from pi-knight.
 
+
+## Live test tier
+
+`packages/pi-knight/tests/local-endpoint.live.test.ts` runs the local-model path against a real
+OpenAI-compatible server instead of a stub: a plain task (result carries `model`, `billing: "local"`,
+`cost: 0`), one structured tool call, the start-up probe for a served and an unserved model name, and the
+per-task model override (a one-model server can only be asked for the model it already serves). It needs two variables:
+
+- `KNIGHT_TEST_LOCAL_MODEL_URL`: the endpoint, ending in `/v1`
+- `KNIGHT_TEST_LOCAL_MODEL`: a model name the server already serves (see `GET <url>/models`)
+
+Run it with `npm run test:live` from the repo root. With either variable unset the tests are
+reported as skipped under `npm test`, and CI never runs them; `npm run test:live` itself exits 1 in
+that case so an all-skipped run cannot pass for a live one. The tier only runs inference
+and read-only calls; it never pulls, creates or deletes a model. It sends a few short prompts with
+a 512-token output cap and a hard per-test timeout, because the server is shared.
+
+
 ## What works, and what does not
 
 pi-knight is a tool-using agent: every useful task needs structured OpenAI `tool_calls`.
@@ -132,9 +150,9 @@ The task result carries `model` (the model that ran, for example `ollama/qwen3:1
 
 ## Per-task model override
 
-A chain step's `model:` override works on a local-endpoint knight: `ollama/<tag>` runs on
-that tag at the same endpoint, and the result's `model` field says so. The tag must already
-be pulled on the server. pi-knight checks it against `<base URL>/models` (a trailing
+A chain step's `model:` override works on a local-endpoint knight: `local/<name>` (or `ollama/<tag>`) runs on
+that model at the same endpoint, and the result's `model` field says so. The model must already
+be served by the server. pi-knight checks it against `<base URL>/models` (a trailing
 `:latest` is ignored) and fails the task at once, naming the missing tag, if it is not
 listed, or if the endpoint does not answer with a model list (for example it returns an
 HTTP error). An empty list, or a body with no `data` array, cannot disprove the tag, so the
