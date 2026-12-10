@@ -39,6 +39,15 @@ and commit the result. `npm test` fails when the committed files are stale.
 - `publishResult` checks every outgoing result against `TaskResult` under `node --test` only, never in
   production.
 
+## Artifacts
+
+`artifacts` (optional, max 20) lists what a task produced, for knights that do not open pull requests:
+`{ name, kind?, url? (http/https), path? (workspace-relative), mediaType? }`, with at least one of `url` or
+`path`. The model ends its answer with a fenced block tagged `artifacts` holding a JSON array; the last such
+block wins. The runtimes parse it leniently (`parseArtifacts` in core): invalid entries are dropped, absolute
+or `..` paths and non-http(s) URLs are rejected, and nothing is published for a failed result.
+`fixtures/result.artifacts.json` is an example.
+
 ## Truncated results
 
 `publishResult` caps `result` to the smaller of `RESULT_MAX_BYTES` (default 512 KB) and what the NATS

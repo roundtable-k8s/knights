@@ -45,6 +45,7 @@ export function buildResultPayload(
     runtime: "pi-knight",
     ...(result.prs ? { prs: result.prs } : {}),
     ...(result.verdict ? { verdict: result.verdict } : {}),
+    ...(result.artifacts?.length ? { artifacts: result.artifacts } : {}),
     ...(result.refused ? { refused: result.refused } : {}),
     ...(result.transient ? result.transient : {}),
     ...taskResultFields(meta.parsed, result.success),

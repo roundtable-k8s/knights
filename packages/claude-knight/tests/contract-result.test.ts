@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { lostTaskResult, taskResultErrors } from "@roundtable/knight-core";
+import { lostTaskResult, parseArtifacts, taskResultErrors } from "@roundtable/knight-core";
 import { readFixture, resultFixtureDiff } from "@roundtable/knight-core/contract/fixtures";
 import { loadConfig } from "../src/config.js";
 import { buildResultPayload, classifyResult, failedOutcome, invalidResultPayload, lostResultPayload, reserveRefusedOutcome, type TaskResult } from "../src/result.js";
@@ -33,6 +33,12 @@ test("fixture result.structured: buildResultPayload matches", () => {
   const f = readFixture<{ result: string; prs: TaskResult["prs"] }>("result.structured");
   const p = buildResultPayload({ ...run, result: f.result, prs: f.prs, verdict: "ship_it" }, meta);
   assert.deepEqual(resultFixtureDiff(p, "result.structured"), []);
+});
+
+test("fixture result.artifacts: buildResultPayload matches", () => {
+  const f = readFixture<{ result: string }>("result.artifacts");
+  const p = buildResultPayload({ ...run, result: f.result, artifacts: parseArtifacts(f.result) }, meta);
+  assert.deepEqual(resultFixtureDiff(p, "result.artifacts"), []);
 });
 
 test("fixture result.refused-quota: a plan-reserve refusal publishes refused quota + usage_limited", () => {

@@ -58,7 +58,7 @@ test("buildResultPayload matches the recorded pi-knight result fixture byte for 
 // ── Golden fixtures (packages/core/contract/fixtures, roundtable-k8s/knights#6) ──
 
 import { readFixture, resultFixtureDiff } from "@roundtable/knight-core/contract/fixtures";
-import { lostTaskResult } from "@roundtable/knight-core";
+import { lostTaskResult, parseArtifacts } from "@roundtable/knight-core";
 
 const fx = { taskId: "t-1", knight: "galahad", durationMs: 5000, timestamp: "2026-11-24T10:00:05.000Z" };
 const run: TaskResult = {
@@ -84,6 +84,12 @@ test("fixture result.structured: buildResultPayload matches", () => {
   const f = readFixture<{ result: string; prs: TaskResult["prs"] }>("result.structured");
   const p = buildResultPayload({ ...run, result: f.result, prs: f.prs, verdict: "ship_it" }, fx);
   assert.deepEqual(resultFixtureDiff(p, "result.structured"), []);
+});
+
+test("fixture result.artifacts: buildResultPayload matches", () => {
+  const f = readFixture<{ result: string }>("result.artifacts");
+  const p = buildResultPayload({ ...run, result: f.result, artifacts: parseArtifacts(f.result) }, fx);
+  assert.deepEqual(resultFixtureDiff(p, "result.artifacts"), []);
 });
 
 test("fixture result.refused-credits: a thrown 402 publishes refused credits", () => {

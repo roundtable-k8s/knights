@@ -139,6 +139,58 @@
       ],
       "description": "Review verdict from a final `Verdict:` line (omitted when none)."
     },
+    "artifacts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Short label for the artifact."
+          },
+          "kind": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40,
+            "description": "Free text such as `report`, `file`, `ticket`, `link`."
+          },
+          "url": {
+            "type": "string",
+            "pattern": "^https?://",
+            "description": "http(s) URL of the artifact."
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Workspace-relative path; never absolute, never contains `..`."
+          },
+          "mediaType": {
+            "type": "string",
+            "description": "MIME type, e.g. `text/markdown`."
+          }
+        },
+        "description": "Something the task produced. At least one of `url` or `path` is set.",
+        "anyOf": [
+          {
+            "required": [
+              "url"
+            ]
+          },
+          {
+            "required": [
+              "path"
+            ]
+          }
+        ]
+      },
+      "maxItems": 20,
+      "description": "What the task produced (report URL, workspace file, ticket), from a final fenced `artifacts` block (omitted when none)."
+    },
     "refused": {
       "enum": [
         "credits",

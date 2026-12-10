@@ -5,7 +5,7 @@
  */
 import { USAGE_LIMIT_ERROR_PREFIXES, type SDKResultMessage } from "@anthropic-ai/claude-agent-sdk";
 import type { KnightConfig } from "./config.js";
-import { SHUTDOWN_INTERRUPTED_MESSAGE, ShutdownAbort, describeNoDeliverable, taskTimeoutMessage, invalidTaskResult, log, lostTaskResult, parseTaskFailure, parseVerdict, resolvePrs, taskResultFields, transientFailure, type TransientFailure, type ParsedTask, type PRRef, type TaskResult as ResultPayload, type Verdict } from "@roundtable/knight-core";
+import { SHUTDOWN_INTERRUPTED_MESSAGE, ShutdownAbort, describeNoDeliverable, taskTimeoutMessage, invalidTaskResult, log, lostTaskResult, parseArtifacts, parseTaskFailure, parseVerdict, resolvePrs, taskResultFields, transientFailure, type TransientFailure, type ParsedTask, type ArtifactRef, type PRRef, type TaskResult as ResultPayload, type Verdict } from "@roundtable/knight-core";
 
 export interface TaskResult {
   result: string;
@@ -28,6 +28,8 @@ export interface TaskResult {
   prs?: PRRef[];
   /** Review outcome from a final `Verdict:` line (omitted when none). */
   verdict?: Verdict;
+  /** What the task produced, from a final fenced `artifacts` block (omitted when none). */
+  artifacts?: ArtifactRef[];
 }
 
 export interface ClassifyInput {
@@ -136,7 +138,8 @@ export function classifyResult(input: ClassifyInput): TaskResult {
         log.warn("Turn ended with background jobs still running", { taskIds: [...pending.keys()] });
         finalText = appendNote(text, backgroundJobsNote(pending));
       }
-      return { ...base, result: finalText, success: true, ...(prs.length ? { prs } : {}), ...(verdict ? { verdict } : {}) };
+      const artifacts = parseArtifacts(text);
+      return { ...base, result: finalText, success: true, ...(prs.length ? { prs } : {}), ...(verdict ? { verdict } : {}), ...(artifacts.length ? { artifacts } : {}) };
     }
     return fail(
       describeNoDeliverable({
@@ -263,6 +266,7 @@ export function buildResultPayload(
     ...(outcome.transient ? outcome.transient : {}),
     ...(outcome.prs?.length ? { prs: outcome.prs } : {}),
     ...(outcome.verdict ? { verdict: outcome.verdict } : {}),
+    ...(outcome.artifacts?.length ? { artifacts: outcome.artifacts } : {}),
     duration_ms: meta.durationMs,
     cost: outcome.cost,
     tokens: outcome.tokens,
