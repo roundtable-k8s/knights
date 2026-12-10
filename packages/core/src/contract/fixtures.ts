@@ -18,6 +18,7 @@ export const RESULT_FIXTURES = [
   "result.refused-quota",
   "result.transient",
   "result.structured",
+  "result.artifacts",
 ] as const;
 export const ACTIVITY_FIXTURES = [
   "activity.task.started",

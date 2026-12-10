@@ -1,6 +1,6 @@
 {
   "task_id": "t-1",
-  "knight": "tristan",
+  "knight": "galahad",
   "success": true,
   "result": "Briefing written.\n\n```artifacts\n[{\"name\":\"Daily briefing\",\"kind\":\"report\",\"url\":\"https://example.com/briefings/2026-12-10\"},{\"name\":\"Raw notes\",\"kind\":\"file\",\"path\":\"notes/2026-12-10.md\",\"mediaType\":\"text/markdown\"}]\n```",
   "duration_ms": 5000,
