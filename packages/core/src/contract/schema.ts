@@ -90,6 +90,21 @@ export const TaskResultPR = Type.Object(
 );
 export type TaskResultPR = Static<typeof TaskResultPR>;
 
+export const TaskResultArtifact = Type.Object(
+  {
+    name: Type.String({ minLength: 1, maxLength: 200, description: "Short label for the artifact." }),
+    kind: Type.Optional(Type.String({ minLength: 1, maxLength: 40, description: "Free text such as `report`, `file`, `ticket`, `link`." })),
+    url: Type.Optional(Type.String({ pattern: "^https?://", description: "http(s) URL of the artifact." })),
+    path: Type.Optional(Type.String({ minLength: 1, description: "Workspace-relative path; never absolute, never contains `..`." })),
+    mediaType: Type.Optional(Type.String({ description: "MIME type, e.g. `text/markdown`." })),
+  },
+  {
+    description: "Something the task produced. At least one of `url` or `path` is set.",
+    anyOf: [{ required: ["url"] }, { required: ["path"] }],
+  },
+);
+export type TaskResultArtifact = Static<typeof TaskResultArtifact>;
+
 export const Refusal = Type.Enum(["credits", "quota"], {
   description:
     "Machine-readable refusal: the task did not run for affordability. `credits`: the provider is out of credits (e.g. OpenRouter 402), which does not reset on its own, so escalate. `quota`: a plan quota window is used up (claude-knight subscription), which resets later, so defer and re-run.",
@@ -137,6 +152,12 @@ export const TaskResult = Type.Object(
     ),
     verdict: Type.Optional(
       Type.Enum(["ship_it", "needs_changes"], { description: "Review verdict from a final `Verdict:` line (omitted when none)." }),
+    ),
+    artifacts: Type.Optional(
+      Type.Array(TaskResultArtifact, {
+        maxItems: 20,
+        description: "What the task produced (report URL, workspace file, ticket), from a final fenced `artifacts` block (omitted when none).",
+      }),
     ),
     refused: Type.Optional(Refusal),
     transient: Type.Optional(

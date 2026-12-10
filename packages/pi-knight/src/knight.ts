@@ -18,7 +18,7 @@ import { browserTools } from "./tools/browser.js";
 import { toolHooksExtension } from "./hooks.js";
 import { setupCompactionHook, updateSessionNotes } from "./memory.js";
 import { pruneSessionFiles, pruneWarning } from "./sessions.js";
-import { transientFailure, type PRRef, type TransientFailure, type Verdict } from "@roundtable/knight-core";
+import { transientFailure, type ArtifactRef, type PRRef, type TransientFailure, type Verdict } from "@roundtable/knight-core";
 import { describeAbortedTask, describeSessionEnd, taskStartIndex, LOCAL_NO_TOOL_CALLS_REASON, TOOL_CALLS_AS_TEXT_REASON, isDeliverableAssistantText, describeSessionFailure, extractStructured, getBestAssistantResult, refusalCode, resolveTaskOutcome, summarizeSessionTail, type Structured } from "./result-extraction.js";
 
 
@@ -41,6 +41,8 @@ export interface TaskResult {
   prs?: PRRef[];
   /** Review verdict from a final "Verdict:" line (omitted when none). */
   verdict?: Verdict;
+  /** What the task produced, from a final fenced `artifacts` block (omitted when none). */
+  artifacts?: ArtifactRef[];
   /** Machine-readable refusal reason (omitted unless the provider refused the
    *  task for affordability, e.g. OpenRouter 402 "more credits, or fewer
    *  max_tokens") so the pipeline can defer instead of escalating. (#79) */
@@ -646,6 +648,7 @@ export async function executeTask(
       turns: taskTurns,
       ...(structured.prs.length > 0 ? { prs: structured.prs } : {}),
       ...(structured.verdict ? { verdict: structured.verdict } : {}),
+      ...(structured.artifacts?.length ? { artifacts: structured.artifacts } : {}),
       ...(refused ? { refused } : {}),
       ...(transient ? { transient } : {}),
     };

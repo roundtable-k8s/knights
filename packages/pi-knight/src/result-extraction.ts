@@ -4,12 +4,14 @@ import {
   type NoDeliverableFacts,
   isGitPush,
   mergePrs,
+  parseArtifacts,
   parseVerdict,
   prsFromBash,
   resolvePrs,
   SHUTDOWN_INTERRUPTED_MESSAGE,
   ShutdownAbort,
   taskTimeoutMessage,
+  type ArtifactRef,
   type PRRef,
   type Verdict,
 } from "@roundtable/knight-core";
@@ -253,6 +255,7 @@ export function describeAbortedTask(
 export interface Structured {
   prs: PRRef[];
   verdict?: Verdict;
+  artifacts?: ArtifactRef[];
 }
 
 /** `{command, output}` pairs for the successful bash calls in pi session messages. */
@@ -296,7 +299,8 @@ export function extractStructured(messages: unknown[], finalText: string): Struc
   }
   let prs = resolvePrs(fromCommands, finalText);
   if (!fromCommands.length && pushed) prs = prs.map((p) => ({ ...p, action: "updated" as const }));
-  return { prs, verdict: parseVerdict(finalText) };
+  const artifacts = parseArtifacts(finalText);
+  return { prs, verdict: parseVerdict(finalText), ...(artifacts.length ? { artifacts } : {}) };
 }
 
 /**

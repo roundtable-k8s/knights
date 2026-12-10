@@ -31,6 +31,78 @@ export function parseVerdict(text: string): Verdict | undefined {
   return last ? normalizeVerdict(last) : undefined;
 }
 
+export interface ArtifactRef {
+  name: string;
+  kind?: string;
+  url?: string;
+  path?: string;
+  mediaType?: string;
+}
+
+export const MAX_ARTIFACTS = 20;
+const ARTIFACTS_FENCE_RE = /^[ \t]{0,3}(`{3,}|~{3,})[ \t]*artifacts[ \t]*\r?\n([\s\S]*?)\r?\n[ \t]{0,3}\1[`~]*[ \t]*$/gim;
+
+function cleanStr(v: unknown, max: number): string | undefined {
+  if (typeof v !== "string") return undefined;
+  const t = v.trim();
+  return t && t.length <= max ? t : undefined;
+}
+
+function cleanUrl(v: unknown): string | undefined {
+  const t = cleanStr(v, 2048);
+  if (!t) return undefined;
+  try {
+    const u = new URL(t);
+    return u.protocol === "http:" || u.protocol === "https:" ? t : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Workspace-relative path, normalised; undefined when absolute, escaping or empty. */
+function cleanPath(v: unknown): string | undefined {
+  const t = cleanStr(v, 1024);
+  if (!t || t.includes("\0") || /^([/\\]|[A-Za-z]:)/.test(t)) return undefined;
+  const parts: string[] = [];
+  for (const seg of t.split(/[/\\]+/)) {
+    if (!seg || seg === ".") continue;
+    if (seg === "..") return undefined;
+    parts.push(seg);
+  }
+  return parts.length ? parts.join("/") : undefined;
+}
+
+/**
+ * The last fenced block tagged `artifacts` holds a JSON array of what the task produced.
+ * Lenient: never throws, drops invalid entries, caps at 20.
+ */
+export function parseArtifacts(text: string): ArtifactRef[] {
+  let body: string | undefined;
+  for (const m of text.matchAll(ARTIFACTS_FENCE_RE)) body = m[2];
+  if (body === undefined) return [];
+  let data: unknown;
+  try {
+    data = JSON.parse(body);
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(data)) return [];
+  const out: ArtifactRef[] = [];
+  for (const e of data) {
+    if (out.length >= MAX_ARTIFACTS) break;
+    if (!e || typeof e !== "object" || Array.isArray(e)) continue;
+    const r = e as Record<string, unknown>;
+    const name = cleanStr(r.name, 200);
+    const url = cleanUrl(r.url);
+    const path = cleanPath(r.path);
+    if (!name || (!url && !path)) continue;
+    const kind = cleanStr(r.kind, 40);
+    const mediaType = cleanStr(r.mediaType, 200);
+    out.push({ name, ...(kind ? { kind } : {}), ...(url ? { url } : {}), ...(path ? { path } : {}), ...(mediaType ? { mediaType } : {}) });
+  }
+  return out;
+}
+
 /** Only ever applied to the last non-empty line, so no `m` flag. */
 const TASK_FAILURE_RE = /^[\s>*_#-]*outcome[\s*_]*[:=-][\s*_`]*failed\b[\s*_`:=.-]*(.*?)[\s*_`]*$/i;
 

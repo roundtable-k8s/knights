@@ -243,3 +243,15 @@ A `SIGTERM` during start-up (before the knight logs it is ready) does not wait f
 entrypoint exits at once if it is still in its start-up phases, and the runtime, once running, closes
 what it has opened and exits 0 without subscribing, so it never takes a task it would lose at the end
 of the grace period.
+
+## Artifacts
+
+End the answer with a fenced block tagged `artifacts` holding a JSON array to publish what the task produced as the result's `artifacts` field (next to `prs` and `verdict`; the last block wins, successful results only):
+
+````
+```artifacts
+[{"name": "Daily briefing", "kind": "report", "url": "https://example.com/b/1"}, {"name": "Notes", "path": "notes/today.md"}]
+```
+````
+
+Each entry needs a `name` and a `url` (http/https) or a workspace-relative `path`; invalid entries are dropped, at most 20 are kept. See `packages/core/contract/README.md`.

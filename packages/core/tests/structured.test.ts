@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isGitPush, isPrCommand, mergePrs, normalizeVerdict, parseTaskFailure, parseVerdict, prsFromBash, prsFromText, resolvePrs } from "../src/structured.js";
+import { isGitPush, isPrCommand, mergePrs, normalizeVerdict, parseArtifacts, parseTaskFailure, parseVerdict, prsFromBash, prsFromText, resolvePrs } from "../src/structured.js";
 
 const URL1 = "https://github.com/roundtable-k8s/claude-knight/pull/20";
 
@@ -107,4 +107,48 @@ test("parseTaskFailure: only a final Outcome: failed line matches", () => {
   assert.equal(parseTaskFailure("Outcome: failedover"), undefined);
   assert.equal(parseTaskFailure("Outcome: succeeded"), undefined);
   assert.equal(parseTaskFailure(""), undefined);
+});
+
+const block = (json: string) => "```artifacts\n" + json + "\n```";
+
+test("parseArtifacts: valid block, paths normalised", () => {
+  const text = "Done.\n\n" + block('[{"name":"Report","kind":"report","url":"https://x.test/r"},{"name":"Notes","path":"./a//b/c.md","mediaType":"text/markdown"}]');
+  assert.deepEqual(parseArtifacts(text), [
+    { name: "Report", kind: "report", url: "https://x.test/r" },
+    { name: "Notes", path: "a/b/c.md", mediaType: "text/markdown" },
+  ]);
+});
+
+test("parseArtifacts: malformed JSON, no block or non-array yield none", () => {
+  assert.deepEqual(parseArtifacts(block("[{oops")), []);
+  assert.deepEqual(parseArtifacts(block('{"name":"x","url":"https://x.test"}')), []);
+  assert.deepEqual(parseArtifacts("no block"), []);
+  assert.deepEqual(parseArtifacts("```json\n[{\"name\":\"x\",\"url\":\"https://x.test\"}]\n```"), []);
+});
+
+test("parseArtifacts: invalid entries dropped (scheme, traversal, absolute, no location, no name)", () => {
+  const entries = [
+    { name: "js", url: "javascript:alert(1)" },
+    { name: "ftp", url: "ftp://x.test/f" },
+    { name: "up", path: "../secret" },
+    { name: "up2", path: "a/../../b" },
+    { name: "abs", path: "/etc/passwd" },
+    { name: "none" },
+    { url: "https://x.test" },
+    "str",
+    { name: "ok", url: "http://x.test/ok" },
+  ];
+  assert.deepEqual(parseArtifacts(block(JSON.stringify(entries))), [{ name: "ok", url: "http://x.test/ok" }]);
+});
+
+test("parseArtifacts: capped at 20", () => {
+  const entries = Array.from({ length: 25 }, (_, i) => ({ name: `a${i}`, url: `https://x.test/${i}` }));
+  const got = parseArtifacts(block(JSON.stringify(entries)));
+  assert.equal(got.length, 20);
+  assert.equal(got[19]!.name, "a19");
+});
+
+test("parseArtifacts: the last block wins", () => {
+  const text = block('[{"name":"first","url":"https://x.test/1"}]') + "\nmore\n" + block('[{"name":"second","url":"https://x.test/2"}]');
+  assert.deepEqual(parseArtifacts(text), [{ name: "second", url: "https://x.test/2" }]);
 });
