@@ -35,6 +35,17 @@ export function chromeExecutable(env: NodeJS.ProcessEnv = process.env): string |
   return undefined;
 }
 
+/**
+ * True when an operator-set CDP endpoint (BROWSER_CDP_URL) points at a running Chrome — a
+ * headless-shell sidecar in the same pod, the standard browser deployment. runBrowser
+ * attaches to it with `agent-browser connect`, which needs no local Chrome binary: the
+ * CHROME_PATH_ENV_VARS only matter if agent-browser is ever asked to launch its own Chrome.
+ * So a configured CDP endpoint is a valid browser provision on its own.
+ */
+export function browserCdpConfigured(env: NodeJS.ProcessEnv = process.env): boolean {
+  return !!env["BROWSER_CDP_URL"]?.trim();
+}
+
 const CDP_URL = () => process.env["BROWSER_CDP_URL"] || "http://localhost:9222";
 const BIN = () => process.env["AGENT_BROWSER_BIN"] || "agent-browser";
 export const BROWSER_MAX_OUTPUT = 100_000;

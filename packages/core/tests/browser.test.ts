@@ -1,6 +1,6 @@
 import { test, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { runBrowser, setBrowserExec, browserEnabled, chromeExecutable, CHROME_PATH_ENV_VARS, BROWSER_MAX_OUTPUT } from "../src/browser.js";
+import { runBrowser, setBrowserExec, browserEnabled, browserCdpConfigured, chromeExecutable, CHROME_PATH_ENV_VARS, BROWSER_MAX_OUTPUT } from "../src/browser.js";
 
 const calls: Array<{ bin: string; args: string[] }> = [];
 afterEach(() => {
@@ -82,6 +82,12 @@ test("browserEnabled reads BROWSER_ENABLED", () => {
 test("chromeExecutable is undefined when no Chrome path env is set", () => {
   assert.equal(chromeExecutable({}), undefined);
   assert.equal(chromeExecutable({ PUPPETEER_EXECUTABLE_PATH: "   " }), undefined);
+});
+
+test("browserCdpConfigured reflects a non-empty BROWSER_CDP_URL", () => {
+  assert.equal(browserCdpConfigured({}), false);
+  assert.equal(browserCdpConfigured({ BROWSER_CDP_URL: "   " }), false);
+  assert.equal(browserCdpConfigured({ BROWSER_CDP_URL: "http://localhost:9222" }), true);
 });
 
 test("chromeExecutable reads any of the supported env vars, by priority", () => {

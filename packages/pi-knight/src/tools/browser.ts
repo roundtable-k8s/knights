@@ -13,36 +13,40 @@
  * (parity with claude-knight). A failing command rejects so the SDK records a
  * tool error.
  *
- * agent-browser is Puppeteer-based and will try to DOWNLOAD Chrome-for-Testing at
- * runtime if no browser is provisioned — which a default-deny-egress knight cannot
- * reach. The tools refuse up front with a clear message unless a pre-provisioned Chrome
- * binary is pointed at by PUPPETEER_EXECUTABLE_PATH / CHROME_PATH / CHROME_BIN (the
- * binary itself must be baked into the image/sidecar — image side, not this repo).
+ * The runner attaches to Chrome with `agent-browser connect $BROWSER_CDP_URL` (a
+ * headless-shell sidecar in the same pod — the standard deployment), which needs no
+ * local Chrome binary. agent-browser only tries to DOWNLOAD Chrome-for-Testing — which a
+ * default-deny-egress knight cannot reach — if it is asked to launch its own Chrome with
+ * none provisioned. So the tools are ready when EITHER a CDP endpoint is configured
+ * (BROWSER_CDP_URL) OR a pre-provisioned binary is pointed at by PUPPETEER_EXECUTABLE_PATH /
+ * CHROME_PATH / CHROME_BIN; they refuse up front with a clear message only when neither is.
  */
 
 import { mkdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { Type } from "typebox";
 import { defineTool } from "@earendil-works/pi-coding-agent";
-import { browserEnabled, chromeExecutable, runBrowser, scratchRoot } from "@roundtable/knight-core";
+import { browserCdpConfigured, browserEnabled, chromeExecutable, runBrowser, scratchRoot } from "@roundtable/knight-core";
 import type { AgentToolResult } from "@earendil-works/pi-agent-core";
 
 const BROWSER_DISABLED_MSG =
   "Browser capability not enabled. Set spec.capabilities.browser: true in Knight CR.";
 
-const CHROME_MISSING_MSG =
-  "Browser capability is enabled but no Chrome binary is available. agent-browser must not download " +
-  "Chrome at runtime (the knight's egress is default-deny), so Chrome-for-Testing must be baked into the " +
-  "image/sidecar and one of these env vars pointed at it: PUPPETEER_EXECUTABLE_PATH, CHROME_PATH, CHROME_BIN.";
+const BROWSER_UNPROVISIONED_MSG =
+  "Browser capability is enabled but no browser is provisioned. agent-browser must not download " +
+  "Chrome at runtime (the knight's egress is default-deny), so provide one of: a headless-shell " +
+  "sidecar reached over CDP (set BROWSER_CDP_URL — the standard deployment), or a Chrome binary " +
+  "baked into the image with PUPPETEER_EXECUTABLE_PATH / CHROME_PATH / CHROME_BIN pointed at it.";
 
 /**
- * Why the browser is unavailable, or undefined when it is ready. Checking the Chrome binary up front
- * means a misconfigured knight gets a clear, actionable message instead of agent-browser hanging on a
- * blocked Chrome-for-Testing download.
+ * Why the browser is unavailable, or undefined when it is ready. A configured CDP endpoint
+ * (the sidecar the runner connects to) or a local binary each counts as provisioned; only when
+ * neither is set do the tools refuse up front, so a misconfigured knight gets a clear, actionable
+ * message instead of agent-browser hanging on a blocked Chrome-for-Testing download.
  */
 function browserUnavailable(): string | undefined {
   if (!browserEnabled()) return BROWSER_DISABLED_MSG;
-  if (!chromeExecutable()) return CHROME_MISSING_MSG;
+  if (!browserCdpConfigured() && !chromeExecutable()) return BROWSER_UNPROVISIONED_MSG;
   return undefined;
 }
 
