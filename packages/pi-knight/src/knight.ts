@@ -15,6 +15,7 @@ import { forceRemoveTree, type Effort, log, memoryPromptSection, resolveMemoryPa
 import { getNatsTools, setKnightName, setNatsPrefix } from "./tools/nats.js";
 import { subagentTools, setParentModel } from "./tools/subagent.js";
 import { browserTools } from "./tools/browser.js";
+import { mcpExtension } from "./mcp.js";
 import { toolHooksExtension } from "./hooks.js";
 import { setupCompactionHook, updateSessionNotes } from "./memory.js";
 import { pruneSessionFiles, pruneWarning } from "./sessions.js";
@@ -237,6 +238,8 @@ async function createSession(config: KnightConfig, cwd: string): Promise<AgentSe
   // createAgentSession does not reload a caller-supplied loader: reload() is what discovers
   // skills and loads the inline tool-hook extension.
   const { dataDir } = dataPaths();
+  // External MCP servers (spec.mcpServers → MCP_SERVERS_JSON): null when none are configured.
+  const mcp = mcpExtension({ mcpServersJson: config.mcpServersJson, configDir: config.mcpConfigDir });
   const settingsManager = createTrustedSettingsManager(dataDir, dataDir);
   // In-memory overrides (never written to the data dir): env-driven retry cap and thinking budgets.
   settingsManager.applyOverrides({
@@ -258,7 +261,10 @@ async function createSession(config: KnightConfig, cwd: string): Promise<AgentSe
     noExtensions: true,
     noThemes: true,
     noPromptTemplates: true,
-    extensionFactories: [{ name: "knight-tool-hooks", factory: toolHooksExtension, hidden: true }],
+    extensionFactories: [
+      { name: "knight-tool-hooks", factory: toolHooksExtension, hidden: true },
+      ...(mcp ? [mcp] : []),
+    ],
     systemPrompt: buildKnightPreamble(config),
   });
   await resourceLoader.reload();
