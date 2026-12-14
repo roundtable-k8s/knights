@@ -1,5 +1,8 @@
 import { test, afterEach } from "node:test";
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { setBrowserExec } from "@roundtable/knight-core";
 import { browserTools } from "../src/tools/browser.js";
 
@@ -8,10 +11,21 @@ const run = (n: string, p: any): Promise<any> => (byName(n).execute as any)("id"
 const calls: string[][] = [];
 const nasty = `"; touch /tmp/x; $(id) \`id\``;
 
+/** Enable the browser with a (fake) pre-provisioned Chrome, so tools don't refuse on the missing-Chrome check. */
+function enableBrowser(): void {
+  process.env.BROWSER_ENABLED = "true";
+  process.env.PUPPETEER_EXECUTABLE_PATH = "/usr/bin/chromium";
+}
+
 function fake(out = "") {
   calls.length = 0;
   setBrowserExec(async (_b, args) => {
     calls.push(args);
+    // Mimic agent-browser writing the PNG to the path it is given (last argv element).
+    if (args[0] === "screenshot") {
+      writeFileSync(args[args.length - 1]!, Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+      return "";
+    }
     return out;
   });
 }
@@ -20,6 +34,10 @@ afterEach(() => {
   setBrowserExec(null);
   delete process.env.BROWSER_ENABLED;
   delete process.env.BROWSER_CDP_URL;
+  delete process.env.KNIGHT_SCRATCH_DIR;
+  for (const v of ["AGENT_BROWSER_CHROME_PATH", "PUPPETEER_EXECUTABLE_PATH", "CHROME_EXECUTABLE_PATH", "CHROME_PATH", "CHROME_BIN", "GOOGLE_CHROME_BIN"]) {
+    delete process.env[v];
+  }
 });
 
 test("every tool says the capability is off when BROWSER_ENABLED is unset", async () => {
@@ -35,8 +53,19 @@ test("every tool says the capability is off when BROWSER_ENABLED is unset", asyn
   assert.equal(calls.length, 0);
 });
 
+test("tools refuse with a clear message when no Chrome binary is provisioned", async () => {
+  process.env.BROWSER_ENABLED = "true"; // enabled, but no PUPPETEER_EXECUTABLE_PATH / CHROME_* set
+  fake();
+  for (const t of browserTools) {
+    const r = await run(t.name, { url: "u", ref: "r", text: "t", js: "1" });
+    assert.match(r.content[0].text, /no Chrome binary is available/);
+    assert.match(r.content[0].text, /PUPPETEER_EXECUTABLE_PATH/);
+  }
+  assert.equal(calls.length, 0, "agent-browser is never invoked, so no runtime Chrome download is attempted");
+});
+
 test("tools pass argv arrays, hostile text stays one element", async () => {
-  process.env.BROWSER_ENABLED = "true";
+  enableBrowser();
   process.env.BROWSER_CDP_URL = "http://cdp:9";
   fake("out");
   await run("browser_open", { url: nasty });
@@ -48,10 +77,6 @@ test("tools pass argv arrays, hostile text stays one element", async () => {
   assert.deepEqual(calls.at(-1), ["fill", nasty, nasty]);
   await run("browser_get_text", { ref: nasty });
   assert.deepEqual(calls.at(-1), ["get", "text", nasty]);
-  await run("browser_screenshot", { full: true, path: nasty });
-  assert.deepEqual(calls.at(-1), ["screenshot", "--full", nasty]);
-  await run("browser_screenshot", {});
-  assert.deepEqual(calls.at(-1), ["screenshot"]);
   await run("browser_eval", { js: nasty });
   assert.deepEqual(calls.at(-1), ["eval", "-b", Buffer.from(nasty).toString("base64")]);
   await run("browser_snapshot", {});
@@ -61,21 +86,50 @@ test("tools pass argv arrays, hostile text stays one element", async () => {
 });
 
 test("empty output keeps the default messages", async () => {
-  process.env.BROWSER_ENABLED = "true";
+  enableBrowser();
   fake("");
   assert.equal((await run("browser_open", { url: "http://a" })).content[0].text, "Navigated to http://a");
   assert.equal((await run("browser_close", {})).content[0].text, "Browser closed");
 });
 
+test("screenshot returns the PNG inline and passes the path as one argv element", async () => {
+  enableBrowser();
+  fake();
+  const path = join(mkdtempSync(join(tmpdir(), "pk-shot-")), "shot.png");
+  const r = await run("browser_screenshot", { path, full: true });
+  assert.deepEqual(calls.at(-1), ["screenshot", "--full", path]);
+  assert.equal(r.content[0].type, "image");
+  assert.equal(r.content[0].mimeType, "image/png");
+  assert.equal(Buffer.from(r.content[0].data, "base64")[0], 0x89);
+  assert.equal(r.content[1].text, `Saved to ${path}`);
+});
+
+test("screenshot without a path saves under the scratch root", async () => {
+  enableBrowser();
+  const dir = mkdtempSync(join(tmpdir(), "pk-scratch-"));
+  process.env.KNIGHT_SCRATCH_DIR = dir;
+  fake();
+  try {
+    const r = await run("browser_screenshot", {});
+    const argv = calls.at(-1)!;
+    assert.equal(argv[0], "screenshot");
+    assert.match(argv[1]!, /\.png$/);
+    assert.ok(argv[1]!.startsWith(dir), "default path is under the scratch root");
+    assert.equal(r.content[0].type, "image");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("a failing command rejects so the SDK records a tool error", async () => {
-  process.env.BROWSER_ENABLED = "true";
+  enableBrowser();
   setBrowserExec(async (_b, a) => { if (a[0] === "connect") return ""; throw new Error("bad"); });
   await assert.rejects(run("browser_close", {}), /bad/);
   await assert.rejects(run("browser_click", { ref: "@e1" }), /bad/);
 });
 
 test("an unreachable sidecar is named in the rejection", async () => {
-  process.env.BROWSER_ENABLED = "true";
+  enableBrowser();
   process.env.BROWSER_CDP_URL = "http://cdp:9";
   setBrowserExec(async (_b, a) => { if (a[0] === "connect") throw new Error("refused"); throw new Error("no daemon"); });
   await assert.rejects(run("browser_snapshot", {}), /could not connect to the browser at http:\/\/cdp:9; is the browser sidecar running\?\)$/);

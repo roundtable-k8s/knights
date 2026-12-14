@@ -1,6 +1,6 @@
 import { test, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { runBrowser, setBrowserExec, browserEnabled, BROWSER_MAX_OUTPUT } from "../src/browser.js";
+import { runBrowser, setBrowserExec, browserEnabled, chromeExecutable, CHROME_PATH_ENV_VARS, BROWSER_MAX_OUTPUT } from "../src/browser.js";
 
 const calls: Array<{ bin: string; args: string[] }> = [];
 afterEach(() => {
@@ -77,4 +77,20 @@ test("output over the cap is truncated with a note", async () => {
 test("browserEnabled reads BROWSER_ENABLED", () => {
   assert.equal(browserEnabled({ BROWSER_ENABLED: "true" }), true);
   assert.equal(browserEnabled({}), false);
+});
+
+test("chromeExecutable is undefined when no Chrome path env is set", () => {
+  assert.equal(chromeExecutable({}), undefined);
+  assert.equal(chromeExecutable({ PUPPETEER_EXECUTABLE_PATH: "   " }), undefined);
+});
+
+test("chromeExecutable reads any of the supported env vars, by priority", () => {
+  assert.equal(chromeExecutable({ CHROME_BIN: "/opt/chrome" }), "/opt/chrome");
+  assert.equal(chromeExecutable({ PUPPETEER_EXECUTABLE_PATH: "/a", CHROME_BIN: "/b" }), "/a");
+  // AGENT_BROWSER_CHROME_PATH is the explicit override and wins over the rest.
+  assert.equal(
+    chromeExecutable({ AGENT_BROWSER_CHROME_PATH: "/override", PUPPETEER_EXECUTABLE_PATH: "/a" }),
+    "/override",
+  );
+  assert.equal(CHROME_PATH_ENV_VARS[0], "AGENT_BROWSER_CHROME_PATH");
 });
