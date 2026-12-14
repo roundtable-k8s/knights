@@ -1,5 +1,8 @@
 import { test, afterEach } from "node:test";
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { setBrowserExec } from "@roundtable/knight-core";
 import { browserTools } from "../src/tools/browser.js";
 
@@ -12,6 +15,11 @@ function fake(out = "") {
   calls.length = 0;
   setBrowserExec(async (_b, args) => {
     calls.push(args);
+    // Mimic agent-browser writing the PNG to the path it is given (last argv element).
+    if (args[0] === "screenshot") {
+      writeFileSync(args[args.length - 1]!, Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+      return "";
+    }
     return out;
   });
 }
@@ -20,6 +28,7 @@ afterEach(() => {
   setBrowserExec(null);
   delete process.env.BROWSER_ENABLED;
   delete process.env.BROWSER_CDP_URL;
+  delete process.env.KNIGHT_SCRATCH_DIR;
 });
 
 test("every tool says the capability is off when BROWSER_ENABLED is unset", async () => {
@@ -48,10 +57,6 @@ test("tools pass argv arrays, hostile text stays one element", async () => {
   assert.deepEqual(calls.at(-1), ["fill", nasty, nasty]);
   await run("browser_get_text", { ref: nasty });
   assert.deepEqual(calls.at(-1), ["get", "text", nasty]);
-  await run("browser_screenshot", { full: true, path: nasty });
-  assert.deepEqual(calls.at(-1), ["screenshot", "--full", nasty]);
-  await run("browser_screenshot", {});
-  assert.deepEqual(calls.at(-1), ["screenshot"]);
   await run("browser_eval", { js: nasty });
   assert.deepEqual(calls.at(-1), ["eval", "-b", Buffer.from(nasty).toString("base64")]);
   await run("browser_snapshot", {});
@@ -65,6 +70,35 @@ test("empty output keeps the default messages", async () => {
   fake("");
   assert.equal((await run("browser_open", { url: "http://a" })).content[0].text, "Navigated to http://a");
   assert.equal((await run("browser_close", {})).content[0].text, "Browser closed");
+});
+
+test("screenshot returns the PNG inline and passes the path as one argv element", async () => {
+  process.env.BROWSER_ENABLED = "true";
+  fake();
+  const path = join(mkdtempSync(join(tmpdir(), "pk-shot-")), "shot.png");
+  const r = await run("browser_screenshot", { path, full: true });
+  assert.deepEqual(calls.at(-1), ["screenshot", "--full", path]);
+  assert.equal(r.content[0].type, "image");
+  assert.equal(r.content[0].mimeType, "image/png");
+  assert.equal(Buffer.from(r.content[0].data, "base64")[0], 0x89);
+  assert.equal(r.content[1].text, `Saved to ${path}`);
+});
+
+test("screenshot without a path saves under the scratch root", async () => {
+  process.env.BROWSER_ENABLED = "true";
+  const dir = mkdtempSync(join(tmpdir(), "pk-scratch-"));
+  process.env.KNIGHT_SCRATCH_DIR = dir;
+  fake();
+  try {
+    const r = await run("browser_screenshot", {});
+    const argv = calls.at(-1)!;
+    assert.equal(argv[0], "screenshot");
+    assert.match(argv[1]!, /\.png$/);
+    assert.ok(argv[1]!.startsWith(dir), "default path is under the scratch root");
+    assert.equal(r.content[0].type, "image");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("a failing command rejects so the SDK records a tool error", async () => {

@@ -7,18 +7,40 @@
  *
  * Connects to headless Chrome sidecar via BROWSER_CDP_URL.
  * Requires BROWSER_ENABLED=true (set by operator when spec.capabilities.browser is true).
+ *
+ * agent-browser runs through the shared argv-based core runner (no shell), and
+ * browser_screenshot returns the PNG inline so the model can see the page
+ * (parity with claude-knight). A failing command rejects so the SDK records a
+ * tool error.
  */
 
+import { mkdirSync, readFileSync, statSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { Type } from "typebox";
 import { defineTool } from "@earendil-works/pi-coding-agent";
-import { browserEnabled, runBrowser } from "@roundtable/knight-core";
+import { browserEnabled, runBrowser, scratchRoot } from "@roundtable/knight-core";
 import type { AgentToolResult } from "@earendil-works/pi-agent-core";
 
 const BROWSER_DISABLED_MSG =
   "Browser capability not enabled. Set spec.capabilities.browser: true in Knight CR.";
 
-function textResult(text: string): AgentToolResult<void> {
-  return { content: [{ type: "text", text }], details: undefined };
+/** Screenshots above this size are saved but not inlined — too large to return to the model. */
+const MAX_IMAGE_BYTES = 4_500_000;
+
+type ToolResult = AgentToolResult<void>;
+
+function reply(content: ToolResult["content"]): ToolResult {
+  return { content, details: undefined };
+}
+
+function textResult(text: string): ToolResult {
+  return reply([{ type: "text", text }]);
+}
+
+/** Default screenshot path under the knight's scratch root (pruned on a schedule). */
+function defaultScreenshotPath(): string {
+  const root = scratchRoot() ?? "/data/scratch";
+  return join(root, "screenshots", `${new Date().toISOString().replace(/[:.]/g, "-")}.png`);
 }
 
 // --- Tool Definitions ---
@@ -95,15 +117,25 @@ export const browserGetTextTool = defineTool({
 export const browserScreenshotTool = defineTool({
   name: "browser_screenshot",
   label: "Browser Screenshot",
-  description: "Take a screenshot of the current page.",
+  description:
+    "Screenshot the current page. Returns the image so you can look at it, and saves it to `path` (default <scratch>/screenshots/<timestamp>.png).",
   parameters: Type.Object({
-    path: Type.Optional(Type.String({ description: "File path to save screenshot" })),
-    full: Type.Optional(Type.Boolean({ description: "Full page capture" })),
+    path: Type.Optional(Type.String({ description: "Where to save the PNG" })),
+    full: Type.Optional(Type.Boolean({ description: "Capture the full scrollable page" })),
   }),
   async execute(_id, params) {
     if (!browserEnabled()) return textResult(BROWSER_DISABLED_MSG);
-    const args = ["screenshot", ...(params.full ? ["--full"] : []), ...(params.path ? [params.path] : [])];
-    return textResult((await runBrowser(args)) || "Screenshot captured");
+    const file = params.path ?? defaultScreenshotPath();
+    mkdirSync(dirname(file), { recursive: true });
+    await runBrowser(["screenshot", ...(params.full ? ["--full"] : []), file], 30000);
+    const size = statSync(file).size;
+    if (size > MAX_IMAGE_BYTES) {
+      return textResult(`Screenshot saved to ${file} (${size} bytes — too large to return inline; read it or crop).`);
+    }
+    return reply([
+      { type: "image", data: readFileSync(file).toString("base64"), mimeType: "image/png" },
+      { type: "text", text: `Saved to ${file}` },
+    ]);
   },
 });
 
