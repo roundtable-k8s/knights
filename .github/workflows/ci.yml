@@ -12,6 +12,13 @@ name: CI
 # merge_group has no path filter support, and the queue should test the full
 # set, so on merge_group `changes` skips the filter and enables every job.
 #
+# On push to main the merge queue has already tested the exact commit (the queue
+# fast-forwards main to the commit it tested), so `queue-tested` finds that
+# successful merge_group run and the test jobs skip. They gate with
+# `!cancelled()`, so `queue-tested` being skipped on PR/merge_group does not
+# cascade into skipping them there. A commit pushed around the queue (admin
+# bypass) has no such run and is tested in full.
+#
 # pi-knight.yml / claude-knight.yml only build and push the images on push to
 # main (autodeploy depends on their names); they are not required checks.
 on:
@@ -31,6 +38,28 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # On push to main, skip the test jobs when the merge queue already tested this
+  # exact commit. Runs only on push; on PR and merge_group it is skipped, and the
+  # test jobs run because their `!cancelled()` gate stops the skip from cascading.
+  queue-tested:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    outputs:
+      tested: ${{ steps.check.outputs.tested }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          n="$(gh run list -R "$REPO" --workflow CI --event merge_group --commit "$SHA" \
+            --status success --json databaseId --jq length)"
+          echo "Successful merge_group runs for $SHA: $n"
+          if [ "$n" -gt 0 ]; then echo "tested=true" >> "$GITHUB_OUTPUT"; else echo "tested=false" >> "$GITHUB_OUTPUT"; fi
+
   changes:
     runs-on: ubuntu-latest
     permissions:
@@ -64,6 +93,8 @@ jobs:
               - '.github/workflows/ci.yml'
 
   lint:
+    needs: queue-tested
+    if: ${{ !cancelled() && needs.queue-tested.outputs.tested != 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -75,6 +106,8 @@ jobs:
       - run: npm run lint
 
   core:
+    needs: queue-tested
+    if: ${{ !cancelled() && needs.queue-tested.outputs.tested != 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -103,8 +136,8 @@ jobs:
         run: npm run test:hermetic --workspace packages/core
 
   pi-knight:
-    needs: changes
-    if: needs.changes.outputs.pi == 'true'
+    needs: [queue-tested, changes]
+    if: ${{ !cancelled() && needs.queue-tested.outputs.tested != 'true' && needs.changes.outputs.pi == 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -120,8 +153,8 @@ jobs:
       - run: npm run build --workspace packages/pi-knight
 
   claude-knight:
-    needs: changes
-    if: needs.changes.outputs.claude == 'true'
+    needs: [queue-tested, changes]
+    if: ${{ !cancelled() && needs.queue-tested.outputs.tested != 'true' && needs.changes.outputs.claude == 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -138,7 +171,7 @@ jobs:
 
   ci-ok:
     if: always()
-    needs: [changes, lint, core, pi-knight, claude-knight]
+    needs: [queue-tested, changes, lint, core, pi-knight, claude-knight]
     runs-on: ubuntu-latest
     steps:
       - name: Fail if any needed job failed or was cancelled
