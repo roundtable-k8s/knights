@@ -53,15 +53,26 @@ test("every tool says the capability is off when BROWSER_ENABLED is unset", asyn
   assert.equal(calls.length, 0);
 });
 
-test("tools refuse with a clear message when no Chrome binary is provisioned", async () => {
-  process.env.BROWSER_ENABLED = "true"; // enabled, but no PUPPETEER_EXECUTABLE_PATH / CHROME_* set
+test("tools refuse with a clear message when no browser is provisioned", async () => {
+  process.env.BROWSER_ENABLED = "true"; // enabled, but neither BROWSER_CDP_URL nor CHROME_* set
   fake();
   for (const t of browserTools) {
     const r = await run(t.name, { url: "u", ref: "r", text: "t", js: "1" });
-    assert.match(r.content[0].text, /no Chrome binary is available/);
+    assert.match(r.content[0].text, /no browser is provisioned/);
+    assert.match(r.content[0].text, /BROWSER_CDP_URL/);
     assert.match(r.content[0].text, /PUPPETEER_EXECUTABLE_PATH/);
   }
   assert.equal(calls.length, 0, "agent-browser is never invoked, so no runtime Chrome download is attempted");
+});
+
+test("a configured CDP endpoint provisions the browser without a local Chrome binary", async () => {
+  process.env.BROWSER_ENABLED = "true";
+  process.env.BROWSER_CDP_URL = "http://cdp:9"; // sidecar over CDP, no PUPPETEER_EXECUTABLE_PATH / CHROME_*
+  fake("out");
+  const r = await run("browser_open", { url: "u" });
+  assert.doesNotMatch(r.content[0].text, /no browser is provisioned/);
+  assert.deepEqual(calls[0], ["connect", "http://cdp:9"]);
+  assert.deepEqual(calls[1], ["open", "u"]);
 });
 
 test("tools pass argv arrays, hostile text stays one element", async () => {
