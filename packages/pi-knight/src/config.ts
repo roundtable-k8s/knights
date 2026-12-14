@@ -50,6 +50,10 @@ export interface KnightConfig extends BaseKnightConfig {
   activityContent: "none" | "preview";
   /** Skills directory (KNIGHT_SKILLS_DIR, default /skills): start-up wait, service card and SDK resource loader. */
   skillsDir: string;
+  /** External MCP servers rendered by the operator from spec.mcpServers (MCP_SERVERS_JSON). */
+  mcpServersJson?: string;
+  /** Directory holding the optional mcp.json ConfigMap (KNIGHT_CONFIG_DIR, default /config). */
+  mcpConfigDir: string;
 }
 
 /** On-disk locations of a pi-knight, all under one data root unless overridden. */
@@ -102,5 +106,7 @@ export function loadConfig(env: Env = process.env): KnightConfig {
     sessionRetentionDays: nonNegativeFloatEnv(env, "SESSION_RETENTION_DAYS", 30),
     activityContent: activityContentEnv(env),
     skillsDir: env["KNIGHT_SKILLS_DIR"] || "/skills",
+    ...(env["MCP_SERVERS_JSON"] ? { mcpServersJson: env["MCP_SERVERS_JSON"] } : {}),
+    mcpConfigDir: env["KNIGHT_CONFIG_DIR"] || "/config",
   };
 }
