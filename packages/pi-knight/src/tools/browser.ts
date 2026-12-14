@@ -12,17 +12,39 @@
  * browser_screenshot returns the PNG inline so the model can see the page
  * (parity with claude-knight). A failing command rejects so the SDK records a
  * tool error.
+ *
+ * agent-browser is Puppeteer-based and will try to DOWNLOAD Chrome-for-Testing at
+ * runtime if no browser is provisioned — which a default-deny-egress knight cannot
+ * reach. The tools refuse up front with a clear message unless a pre-provisioned Chrome
+ * binary is pointed at by PUPPETEER_EXECUTABLE_PATH / CHROME_PATH / CHROME_BIN (the
+ * binary itself must be baked into the image/sidecar — image side, not this repo).
  */
 
 import { mkdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { Type } from "typebox";
 import { defineTool } from "@earendil-works/pi-coding-agent";
-import { browserEnabled, runBrowser, scratchRoot } from "@roundtable/knight-core";
+import { browserEnabled, chromeExecutable, runBrowser, scratchRoot } from "@roundtable/knight-core";
 import type { AgentToolResult } from "@earendil-works/pi-agent-core";
 
 const BROWSER_DISABLED_MSG =
   "Browser capability not enabled. Set spec.capabilities.browser: true in Knight CR.";
+
+const CHROME_MISSING_MSG =
+  "Browser capability is enabled but no Chrome binary is available. agent-browser must not download " +
+  "Chrome at runtime (the knight's egress is default-deny), so Chrome-for-Testing must be baked into the " +
+  "image/sidecar and one of these env vars pointed at it: PUPPETEER_EXECUTABLE_PATH, CHROME_PATH, CHROME_BIN.";
+
+/**
+ * Why the browser is unavailable, or undefined when it is ready. Checking the Chrome binary up front
+ * means a misconfigured knight gets a clear, actionable message instead of agent-browser hanging on a
+ * blocked Chrome-for-Testing download.
+ */
+function browserUnavailable(): string | undefined {
+  if (!browserEnabled()) return BROWSER_DISABLED_MSG;
+  if (!chromeExecutable()) return CHROME_MISSING_MSG;
+  return undefined;
+}
 
 /** Screenshots above this size are saved but not inlined — too large to return to the model. */
 const MAX_IMAGE_BYTES = 4_500_000;
@@ -55,7 +77,8 @@ export const browserOpenTool = defineTool({
   description: "Navigate the browser to a URL. Use for JS-rendered pages, SPAs, form interaction, or when curl is insufficient.",
   parameters: OpenParams,
   async execute(_id, params) {
-    if (!browserEnabled()) return textResult(BROWSER_DISABLED_MSG);
+    const off = browserUnavailable();
+    if (off) return textResult(off);
     return textResult(await runBrowser(["open", params.url]) || `Navigated to ${params.url}`);
   },
 });
@@ -67,7 +90,8 @@ export const browserSnapshotTool = defineTool({
     "Get the accessibility tree of the current page with element refs (@e1, @e2, etc). Use refs to interact via browser_click, browser_fill. Token-efficient alternative to reading raw HTML.",
   parameters: Type.Object({}),
   async execute() {
-    if (!browserEnabled()) return textResult(BROWSER_DISABLED_MSG);
+    const off = browserUnavailable();
+    if (off) return textResult(off);
     return textResult(await runBrowser(["snapshot"], 15000));
   },
 });
@@ -82,7 +106,8 @@ export const browserClickTool = defineTool({
   description: "Click an element by ref (from snapshot, e.g. @e5) or CSS selector.",
   parameters: RefParams,
   async execute(_id, params) {
-    if (!browserEnabled()) return textResult(BROWSER_DISABLED_MSG);
+    const off = browserUnavailable();
+    if (off) return textResult(off);
     return textResult(await runBrowser(["click", params.ref]) || `Clicked ${params.ref}`);
   },
 });
@@ -98,7 +123,8 @@ export const browserFillTool = defineTool({
   description: "Clear and fill an input element with text. Uses ref from snapshot.",
   parameters: FillParams,
   async execute(_id, params) {
-    if (!browserEnabled()) return textResult(BROWSER_DISABLED_MSG);
+    const off = browserUnavailable();
+    if (off) return textResult(off);
     return textResult(await runBrowser(["fill", params.ref, params.text]) || `Filled ${params.ref}`);
   },
 });
@@ -109,7 +135,8 @@ export const browserGetTextTool = defineTool({
   description: "Get text content from a specific element.",
   parameters: RefParams,
   async execute(_id, params) {
-    if (!browserEnabled()) return textResult(BROWSER_DISABLED_MSG);
+    const off = browserUnavailable();
+    if (off) return textResult(off);
     return textResult(await runBrowser(["get", "text", params.ref]));
   },
 });
@@ -124,7 +151,8 @@ export const browserScreenshotTool = defineTool({
     full: Type.Optional(Type.Boolean({ description: "Capture the full scrollable page" })),
   }),
   async execute(_id, params) {
-    if (!browserEnabled()) return textResult(BROWSER_DISABLED_MSG);
+    const off = browserUnavailable();
+    if (off) return textResult(off);
     const file = params.path ?? defaultScreenshotPath();
     mkdirSync(dirname(file), { recursive: true });
     await runBrowser(["screenshot", ...(params.full ? ["--full"] : []), file], 30000);
@@ -149,7 +177,8 @@ export const browserEvalTool = defineTool({
   description: "Evaluate JavaScript in the browser page context.",
   parameters: EvalParams,
   async execute(_id, params) {
-    if (!browserEnabled()) return textResult(BROWSER_DISABLED_MSG);
+    const off = browserUnavailable();
+    if (off) return textResult(off);
     const b64 = Buffer.from(params.js).toString("base64");
     return textResult(await runBrowser(["eval", "-b", b64], 30000));
   },
@@ -161,7 +190,8 @@ export const browserCloseTool = defineTool({
   description: "Close the browser page and free resources.",
   parameters: Type.Object({}),
   async execute() {
-    if (!browserEnabled()) return textResult(BROWSER_DISABLED_MSG);
+    const off = browserUnavailable();
+    if (off) return textResult(off);
     return textResult(await runBrowser(["close"]) || "Browser closed");
   },
 });
