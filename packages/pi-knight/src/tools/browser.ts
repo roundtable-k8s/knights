@@ -39,6 +39,14 @@ const BROWSER_UNPROVISIONED_MSG =
   "baked into the image with PUPPETEER_EXECUTABLE_PATH / CHROME_PATH / CHROME_BIN pointed at it.";
 
 /**
+ * The tool surface (names, param keys, argv) is contracted in core's
+ * BROWSER_TOOL_CONTRACT and checked by tests/browser-contract.test.ts.
+ *
+ * Intentional asymmetry with claude-knight: pi-knight pre-flights provisioning
+ * (CDP endpoint or Chrome binary) and refuses up front with an actionable message;
+ * claude-knight gates on BROWSER_ENABLED alone and surfaces the connect error at
+ * call time. Both are kept deliberately — this guard is not part of the contract.
+ *
  * Why the browser is unavailable, or undefined when it is ready. A configured CDP endpoint
  * (the sidecar the runner connects to) or a local binary each counts as provisioned; only when
  * neither is set do the tools refuse up front, so a misconfigured knight gets a clear, actionable

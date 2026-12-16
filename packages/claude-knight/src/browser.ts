@@ -20,6 +20,13 @@ const MAX_IMAGE_BYTES = 4_500_000;
 type Content = Array<{ type: "text"; text: string } | { type: "image"; data: string; mimeType: string }>;
 const text = (t: string, isError = false) => ({ content: [{ type: "text" as const, text: t }] as Content, ...(isError ? { isError: true } : {}) });
 
+/**
+ * Intentional asymmetry with pi-knight: this guard checks BROWSER_ENABLED only and lets
+ * runBrowser's connect error surface at call time (returned as an error result), whereas
+ * pi-knight pre-flights provisioning (CDP endpoint or Chrome binary). Kept deliberately.
+ * The tool surface itself is contracted in core's BROWSER_TOOL_CONTRACT and checked by
+ * tests/browser-contract.test.ts.
+ */
 async function guarded(name: string, fn: () => Promise<{ content: Content; isError?: boolean }>) {
   if (!browserEnabled()) {
     return text("Browser capability not enabled. Set spec.capabilities.browser: true in the Knight CR.", true);
