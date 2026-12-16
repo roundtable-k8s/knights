@@ -4,6 +4,8 @@ import { existsSync, lutimesSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, u
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { Writable } from "node:stream";
+import { setLogStream } from "../src/logger.js";
 import { holdScratchPath, pruneScratch, scratchMaxAgeMs, scratchRoot, startScratchPruner } from "../src/scratch.js";
 
 const DAY = 24 * 3600 * 1000;
@@ -131,4 +133,18 @@ test("scratchRoot defaults keep /data/scratch and /data/tmp", () => {
   assert.equal(scratchRoot({}), "/data/scratch");
   assert.equal(scratchRoot({ TMPDIR: "/data/tmp" }), "/data/tmp");
   assert.equal(scratchRoot({ TMPDIR: "/data/work" }), "/data/scratch");
+});
+
+test("disabled log line names the refused root", async () => {
+  const lines: string[] = [];
+  setLogStream(new Writable({ write(c, _e, cb) { lines.push(String(c)); cb(); } }));
+  try {
+    const p = startScratchPruner({ KNIGHT_DATA_DIR: "/d", KNIGHT_SCRATCH_DIR: "/d/sessions" });
+    await p.initial;
+    const entry = lines.map((l) => JSON.parse(l)).find((e) => e.msg === "Scratch pruning disabled");
+    assert.equal(entry.root, null);
+    assert.equal(entry.refusedRoot, "/d/sessions");
+  } finally {
+    setLogStream(process.stdout);
+  }
 });

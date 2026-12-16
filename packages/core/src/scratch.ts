@@ -138,7 +138,8 @@ export function startScratchPruner(env: NodeJS.ProcessEnv = process.env, onPrune
   const maxAgeMs = scratchMaxAgeMs(env);
   const empty: PruneResult = { entries: 0, bytes: 0 };
   if (!root || maxAgeMs <= 0) {
-    log.info("Scratch pruning disabled", { root, maxAgeHours: maxAgeMs / HOUR_MS });
+    const requested = env["KNIGHT_SCRATCH_DIR"] || env["TMPDIR"] || undefined;
+    log.info("Scratch pruning disabled", { root, ...(root ? {} : { refusedRoot: requested }), maxAgeHours: maxAgeMs / HOUR_MS });
     return { initial: Promise.resolve(empty), stop: () => {} };
   }
   let running = false;
