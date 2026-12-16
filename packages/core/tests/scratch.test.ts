@@ -4,6 +4,8 @@ import { existsSync, lutimesSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, u
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { Writable } from "node:stream";
+import { setLogStream } from "../src/logger.js";
 import { holdScratchPath, pruneScratch, scratchMaxAgeMs, scratchRoot, startScratchPruner } from "../src/scratch.js";
 
 const DAY = 24 * 3600 * 1000;
@@ -96,4 +98,53 @@ test("scratchRoot defaults, honours TMPDIR under the data dir, refuses the data 
   assert.equal(scratchRoot({ KNIGHT_SCRATCH_DIR: "/" }), null);
   assert.equal(scratchMaxAgeMs({}), DAY);
   assert.equal(scratchMaxAgeMs({ KNIGHT_SCRATCH_MAX_AGE_HOURS: "x" }), DAY);
+});
+
+test("scratchRoot refuses a root that is or contains the work, sessions or memory directory", () => {
+  const d = { KNIGHT_DATA_DIR: "/d" };
+  assert.equal(scratchRoot({ ...d, KNIGHT_SCRATCH_DIR: "/d/work" }), null);
+  assert.equal(scratchRoot({ ...d, KNIGHT_SCRATCH_DIR: "/d/sessions" }), null);
+  assert.equal(scratchRoot({ ...d, KNIGHT_SCRATCH_DIR: "/d/memory" }), null);
+  assert.equal(scratchRoot({ ...d, KNIGHT_SCRATCH_DIR: "/d/session-notes" }), null);
+  assert.equal(scratchRoot({ ...d, KNIGHT_SCRATCH_DIR: "/d" }), null);
+  assert.equal(scratchRoot({ ...d, KNIGHT_SCRATCH_DIR: "/" }), null);
+  // an ancestor of a protected directory, even one outside the data root
+  assert.equal(scratchRoot({ ...d, KNIGHT_WORK_ROOT: "/d/deep/work", KNIGHT_SCRATCH_DIR: "/d/deep" }), null);
+  assert.equal(scratchRoot({ ...d, KNIGHT_SCRATCH_DIR: "/m" }), "/m");
+  assert.equal(scratchRoot({ ...d, KNIGHT_SCRATCH_DIR: "/m", KNIGHT_MEMORY_DIR: "/m" }), null);
+  assert.equal(scratchRoot({ ...d, KNIGHT_SCRATCH_DIR: "/m/x", KNIGHT_MEMORY_DIR: "/m" }), "/m/x");
+  // explicit overrides of the protected dirs
+  assert.equal(scratchRoot({ ...d, KNIGHT_WORK_ROOT: "/w", KNIGHT_SCRATCH_DIR: "/w" }), null);
+  assert.equal(scratchRoot({ ...d, KNIGHT_SESSIONS_ROOT: "/s", KNIGHT_SCRATCH_DIR: "/s" }), null);
+  assert.equal(scratchRoot({ ...d, KNIGHT_WORK_ROOT: "/w", KNIGHT_SCRATCH_DIR: "/d/work" }), "/d/work");
+  // a root inside the work root (a task's temp dir) is allowed
+  assert.equal(scratchRoot({ ...d, KNIGHT_SCRATCH_DIR: "/d/work/task/.tmp" }), "/d/work/task/.tmp");
+});
+
+test("scratchRoot falls back to <data>/scratch when TMPDIR is a protected directory", () => {
+  assert.equal(scratchRoot({ KNIGHT_DATA_DIR: "/d", TMPDIR: "/d/work" }), "/d/scratch");
+  assert.equal(scratchRoot({ KNIGHT_DATA_DIR: "/d", TMPDIR: "/d/sessions" }), "/d/scratch");
+  assert.equal(scratchRoot({ KNIGHT_DATA_DIR: "/d", TMPDIR: "/d/memory" }), "/d/scratch");
+  assert.equal(scratchRoot({ KNIGHT_DATA_DIR: "/d", TMPDIR: "/d/work/task/.tmp" }), "/d/work/task/.tmp");
+  assert.equal(scratchRoot({ KNIGHT_DATA_DIR: "/d", TMPDIR: "/d/work", KNIGHT_SCRATCH_DIR: "/d/work" }), null);
+});
+
+test("scratchRoot defaults keep /data/scratch and /data/tmp", () => {
+  assert.equal(scratchRoot({}), "/data/scratch");
+  assert.equal(scratchRoot({ TMPDIR: "/data/tmp" }), "/data/tmp");
+  assert.equal(scratchRoot({ TMPDIR: "/data/work" }), "/data/scratch");
+});
+
+test("disabled log line names the refused root", async () => {
+  const lines: string[] = [];
+  setLogStream(new Writable({ write(c, _e, cb) { lines.push(String(c)); cb(); } }));
+  try {
+    const p = startScratchPruner({ KNIGHT_DATA_DIR: "/d", KNIGHT_SCRATCH_DIR: "/d/sessions" });
+    await p.initial;
+    const entry = lines.map((l) => JSON.parse(l)).find((e) => e.msg === "Scratch pruning disabled");
+    assert.equal(entry.root, null);
+    assert.equal(entry.refusedRoot, "/d/sessions");
+  } finally {
+    setLogStream(process.stdout);
+  }
 });

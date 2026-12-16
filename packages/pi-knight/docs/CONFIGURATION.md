@@ -54,8 +54,12 @@ Knights can evolve their own files over time — ConfigMap seeds the initial sta
 Shared by pi-knight and claude-knight (`packages/core`). At start-up, and then once an hour, every entry
 directly under the scratch root whose mtime is older than `KNIGHT_SCRATCH_MAX_AGE_HOURS` is removed (one log
 line `Pruned scratch` with `entries` and `bytes`). Symlinks are unlinked, never followed; nothing outside the
-scratch root is touched (the data root itself and `/` are refused as a root), and a directory held by a running
-task is skipped. Per-task workspaces under `KNIGHT_WORK_ROOT` are removed when the task ends. In claude-knight the
+scratch root is touched. A scratch root is refused (pruning is disabled) when it is `/`, the data root, or equal to
+or an ancestor of the work root (`KNIGHT_WORK_ROOT`), the sessions root (`KNIGHT_SESSIONS_ROOT`), the memory
+directory (`KNIGHT_MEMORY_DIR` and `$KNIGHT_DATA_DIR/memory`) or `$KNIGHT_DATA_DIR/session-notes`. A root inside the
+work root, such as a task's `.tmp`, is allowed. A `TMPDIR` under the data root that is refused falls back to
+`$KNIGHT_DATA_DIR/scratch`; a refused `KNIGHT_SCRATCH_DIR` disables pruning, and the `Scratch pruning disabled` log
+line names the root. A directory held by a running task is skipped. Per-task workspaces under `KNIGHT_WORK_ROOT` are removed when the task ends. In claude-knight the
 task's `TMPDIR` is `<task dir>/.tmp`, so tool temp files (for example `go-build*`) go with the task directory.
 Go and npm caches, sessions, memory and cloned repositories are never pruned.
 
