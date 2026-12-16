@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { mkdir, rm } from "node:fs/promises";
 import { createHash, randomUUID } from "node:crypto";
 import { join } from "node:path";
@@ -11,7 +12,7 @@ import { dataPaths, type KnightConfig } from "./config.js";
 import { clampEffortForModel } from "./reasoning-effort.js";
 import { sessionMessages } from "./runtime-metrics.js";
 import { SessionSpans } from "./spans.js";
-import { forceRemoveTree, type Effort, log, memoryPromptSection, resolveMemoryPaths, type Subscribable, type TaskActivity } from "@roundtable/knight-core";
+import { forceRemoveTree, type Effort, log, memoryPromptSection, resolveMemoryPaths, vaultPromptLine, type Subscribable, type TaskActivity } from "@roundtable/knight-core";
 import { getNatsTools, setKnightName, setNatsPrefix } from "./tools/nats.js";
 import { subagentTools, setParentModel } from "./tools/subagent.js";
 import { browserTools } from "./tools/browser.js";
@@ -676,7 +677,11 @@ export async function executeTask(
  *
  * Pattern: Explicit negative instructions + reasoning (from Claude Code leak analysis).
  */
-export function buildKnightPreamble(config: KnightConfig): string {
+export function buildKnightPreamble(
+  config: KnightConfig,
+  vaultExists: (path: string) => boolean = existsSync,
+): string {
+  const vaultLine = vaultPromptLine(process.env, vaultExists);
   return `You are ${config.knightName}, a Knight of the Round Table.
 You are a specialized AI agent running as a Kubernetes pod in the Round Table fleet.
 The current model is ${config.knightModel}.
@@ -685,8 +690,7 @@ The current model is ${config.knightModel}.
 Knight: ${config.knightName}
 Model: ${config.knightModel}
 Workspace: ${dataPaths().dataDir} (persistent PVC — survives restarts)
-Skills: /skills (read-only, operator-managed)
-Vault: /vault (Derek's Obsidian vault — write only to Briefings/ and Roundtable/)
+Skills: /skills (read-only, operator-managed)${vaultLine ? `\n${vaultLine}` : ""}
 </runtime_context>
 
 <default_to_action>

@@ -17,10 +17,10 @@ Native to pi-knight runtime — no CLI binary needed:
 - **nats_request**: Send a task to another knight and wait for their response (the name is enough; the domain comes from its card)
 - **spawn_subagent**: Spin up a temporary focused sub-agent for a subtask
 
-## Vault Access
-- **Read**: /vault (shared Obsidian vault — Derek's Second Brain)
+## Shared Notes Vault (only if a vault is mounted)
+- **Read**: /vault (the shared notes vault)
 - **Write**: /vault/Briefings/ and /vault/Roundtable/ only
-- Write to the vault when you produce something Derek would find valuable long-term
+- Write to the vault when you produce something of long-term value
 - Keep working notes in your local workspace (/data)
 
 ## CLI Tools (via mise)

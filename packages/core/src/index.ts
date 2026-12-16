@@ -33,3 +33,4 @@ export * from "./task-scope.js";
 export * from "./no-deliverable.js";
 export * from "./active-count.js";
 export * from "./mcp.js";
+export * from "./vault.js";

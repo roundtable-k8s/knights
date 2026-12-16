@@ -16,8 +16,8 @@
 
 Extra MCP servers (vault, fetch, kagent tools, …) appear as mcp__<server>__<tool> when configured.
 
-## Vault Access
-- **Read**: /vault (shared Obsidian vault — Derek's Second Brain)
+## Shared Notes Vault (only if a vault is mounted)
+- **Read**: /vault (the shared notes vault)
 - **Write**: /vault/Briefings/ and /vault/Roundtable/ only
 
 ## CLI Tools (via mise)
