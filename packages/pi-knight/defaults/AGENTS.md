@@ -110,13 +110,18 @@ If you only record failures, you'll grow overly cautious and forget validated ap
 - ❌ Relative dates ("yesterday") — use absolute dates (2026-04-02) always.
 - ❌ Contradicted facts — if new info disproves old memory, fix the source.
 
-## Vault Access
+## Working Notes
 
-- **Read**: /vault (Derek's Obsidian vault — the Second Brain)
-- **Write**: /vault/Briefings/ and /vault/Roundtable/ ONLY
-- Write to the vault when your work produces lasting value — reports, analysis, findings.
 - Keep working notes in /data (your local workspace).
 - **NEVER create documentation files unless explicitly asked.**
+
+## Shared Notes Vault (only if a vault is mounted)
+
+Applies only when your runtime context shows a `Vault:` line; otherwise ignore this section.
+
+- **Read**: /vault (the shared notes vault)
+- **Write**: /vault/Briefings/ and /vault/Roundtable/ ONLY
+- Write to the vault when your work produces lasting value — reports, analysis, findings.
 
 ## Safety & Reversibility
 
@@ -137,7 +142,7 @@ When you receive a task:
 2. Read MEMORY.md for accumulated long-term context
 3. Read your SOUL.md for identity and role-specific instructions
 4. Execute the task thoroughly — you are highly capable and can complete ambitious tasks
-5. Write findings to vault if appropriate
+5. Write findings to the vault if one is mounted and appropriate
 6. Update `/data/session-notes/current.md` (especially Current State!)
 7. Log your work to memory/YYYY-MM-DD.md
 8. Return a concise result — the caller needs essentials, not a novel

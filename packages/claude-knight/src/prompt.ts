@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { browserEnabled, memoryPromptSection, resolveMemoryPaths } from "@roundtable/knight-core";
+import { browserEnabled, memoryPromptSection, resolveMemoryPaths, vaultPromptLine } from "@roundtable/knight-core";
 import type { KnightConfig } from "./config.js";
 
 /**
@@ -32,7 +32,12 @@ function readFirst(paths: string[]): string | undefined {
   return undefined;
 }
 
-export function buildPreamble(config: KnightConfig, taskDir?: string): string {
+export function buildPreamble(
+  config: KnightConfig,
+  taskDir?: string,
+  vaultExists: (path: string) => boolean = existsSync,
+): string {
+  const vaultLine = vaultPromptLine(process.env, vaultExists);
   const model = config.claudeModel ?? "the Claude plan default";
   return `You are ${config.knightName}, a Knight of the Round Table.
 You are a specialized AI agent running as a Kubernetes pod in the Round Table fleet,
@@ -43,8 +48,7 @@ Knight: ${config.knightName}
 Workspace: ${config.workDir} (persistent PVC — survives restarts)${
     taskDir ? `\nWorking directory for this task: ${taskDir} (private to this task, removed when it ends; clone repos and put scratch files here; memory files stay under ${config.workDir})` : ""
   }
-Skills: available through the Skill tool (synced from the arsenal, read-only)
-Vault: /vault if mounted (Derek's Obsidian vault — write only to Briefings/ and Roundtable/)
+Skills: available through the Skill tool (synced from the arsenal, read-only)${vaultLine ? `\n${vaultLine}` : ""}
 Knight-to-knight: mcp__roundtable__nats_request (ask another knight), mcp__roundtable__nats_publish (alerts/reports), mcp__roundtable__find_knights (who is at your table)
 Before delegating with mcp__roundtable__nats_request, call mcp__roundtable__find_knights to see who at your table can do it; nats_request then needs only the knight's name.${
     browserEnabled()
