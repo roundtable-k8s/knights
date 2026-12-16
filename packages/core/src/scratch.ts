@@ -7,16 +7,46 @@ const HOUR_MS = 3600 * 1000;
 const DEFAULT_MAX_AGE_HOURS = 24;
 
 /**
- * Scratch root: KNIGHT_SCRATCH_DIR, else TMPDIR when it lives under the data root,
- * else <KNIGHT_DATA_DIR|/data>/scratch. The data root itself and "/" are refused
- * (returns null), so a misconfigured TMPDIR can never make pruning reach real data.
+ * Directories that hold real data and must never be pruned: the work root, the sessions
+ * root, the memory directory (KNIGHT_MEMORY_DIR and <data>/memory) and <data>/session-notes.
+ */
+function protectedDirs(env: NodeJS.ProcessEnv, dataDir: string): string[] {
+  const dirs = [
+    env["KNIGHT_WORK_ROOT"] || join(dataDir, "work"),
+    env["KNIGHT_SESSIONS_ROOT"] || join(dataDir, "sessions"),
+    join(dataDir, "memory"),
+    join(dataDir, "session-notes"),
+  ];
+  if (env["KNIGHT_MEMORY_DIR"]) dirs.push(env["KNIGHT_MEMORY_DIR"]);
+  return dirs.map((d) => resolve(d));
+}
+
+/**
+ * A root is refused when it is "/", the data root, or equal to or an ancestor of a protected
+ * directory. A root inside a protected directory (for example <work>/<task>/.tmp) is allowed.
+ */
+function isSafeRoot(root: string, dataDir: string, env: NodeJS.ProcessEnv): boolean {
+  if (!isAbsolute(root) || root === sep || root === dataDir) return false;
+  return !protectedDirs(env, dataDir).some((p) => p === root || p.startsWith(root + sep));
+}
+
+/**
+ * Scratch root: KNIGHT_SCRATCH_DIR, else TMPDIR when it lives under the data root and is safe,
+ * else <KNIGHT_DATA_DIR|/data>/scratch. Returns null (pruning disabled) when the chosen root is
+ * "/", the data root, or equal to or an ancestor of the work, sessions or memory directories.
+ * An unsafe TMPDIR falls back to <data>/scratch; an unsafe KNIGHT_SCRATCH_DIR disables pruning.
  */
 export function scratchRoot(env: NodeJS.ProcessEnv = process.env): string | null {
   const dataDir = resolve(env["KNIGHT_DATA_DIR"] || "/data");
+  const explicit = env["KNIGHT_SCRATCH_DIR"];
+  if (explicit) {
+    const root = resolve(explicit);
+    return isSafeRoot(root, dataDir, env) ? root : null;
+  }
   const tmp = env["TMPDIR"] ? resolve(env["TMPDIR"]) : "";
-  const root = resolve(env["KNIGHT_SCRATCH_DIR"] || (tmp.startsWith(dataDir + sep) ? tmp : join(dataDir, "scratch")));
-  if (!isAbsolute(root) || root === sep || root === dataDir) return null;
-  return root;
+  if (tmp.startsWith(dataDir + sep) && isSafeRoot(tmp, dataDir, env)) return tmp;
+  const fallback = join(dataDir, "scratch");
+  return isSafeRoot(fallback, dataDir, env) ? fallback : null;
 }
 
 /** KNIGHT_SCRATCH_MAX_AGE_HOURS in ms; default 24 h, 0 disables (returns 0), invalid falls back to the default. */
