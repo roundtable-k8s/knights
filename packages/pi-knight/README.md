@@ -58,13 +58,13 @@ npm run dev
 
 ### Pinned toolchain (Nix)
 
-`flake.nix` pins nixpkgs and provides the same Node 22, npm, git, gh and jq
+`flake.nix` pins nixpkgs and provides the same Node 26, npm, git, gh and jq
 that CI and the knight tools image use:
 
 ```bash
 nix develop                          # shell with node/npm/git/gh/jq on PATH
 nix build .#knight-tools             # buildEnv of the same tools (result/bin)
-nix flake check                      # knight-tools has every tool and node 22
+nix flake check                      # knight-tools has every tool and node 26
 ```
 
 Inside `nix develop`, the CI steps are `npm ci`, `npx tsc --noEmit`, `npm test`

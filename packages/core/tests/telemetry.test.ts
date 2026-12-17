@@ -2,6 +2,8 @@ import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
+import { Readable } from "node:stream";
+import { setTimeout as sleep } from "node:timers/promises";
 import { context, propagation, trace, metrics } from "@opentelemetry/api";
 import { InMemorySpanExporter, SimpleSpanProcessor } from "@opentelemetry/sdk-trace";
 import { initLogger, log } from "../src/logger.js";
@@ -171,6 +173,34 @@ test("task span carries retry_of and queued_ms only when given, queue wait clamp
   assert.equal(by("t3").attributes["roundtable.task.retry_of"], undefined);
   assert.equal(by("t3").attributes["roundtable.task.queued_ms"], undefined);
   assert.equal(by("t4").attributes["roundtable.task.queued_ms"], 0);
+});
+
+test("spans started later in a task keep the task span as parent across timers, streams and concurrent tasks", async () => {
+  const exporter = new InMemorySpanExporter();
+  const processor = new SimpleSpanProcessor({ exporter });
+  await withTelemetry({ service: "s", knight: "k", env: { OTEL_TRACES_EXPORTER: "otlp" }, spanProcessors: [processor] }, async () => {
+    const child = (name: string): void => trace.getTracer("test").startSpan(name).end();
+    const run = (id: string): Promise<void> =>
+      withTaskSpan({ taskId: id, knight: id }, async () => {
+        await new Promise<void>((resolve) => setTimeout(() => { child(`${id}/timer`); resolve(); }, 5));
+        await new Promise<void>((resolve) => setImmediate(() => queueMicrotask(() => { child(`${id}/microtask`); resolve(); })));
+        for await (const chunk of Readable.from([`${id}/stream`])) child(chunk as string);
+        await Promise.all([sleep(3).then(() => child(`${id}/parallel`)), sleep(1)]);
+      });
+    await Promise.all([run("a"), run("b")]);
+    await processor.forceFlush();
+    const spans = exporter.getFinishedSpans();
+    assert.equal(spans.length, 10);
+    for (const id of ["a", "b"]) {
+      const task = spans.find((s) => s.name === `invoke_agent ${id}`);
+      assert.ok(task);
+      for (const name of ["timer", "microtask", "stream", "parallel"]) {
+        const span = spans.find((s) => s.name === `${id}/${name}`);
+        assert.equal(span?.parentSpanContext?.spanId, task.spanContext().spanId, `${id}/${name}`);
+        assert.equal(span?.spanContext().traceId, task.spanContext().traceId, `${id}/${name}`);
+      }
+    }
+  });
 });
 
 test("a throwing task still ends its span with error status", async () => {

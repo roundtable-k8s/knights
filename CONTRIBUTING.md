@@ -4,7 +4,7 @@ This repo holds the Round Table knight runtimes (`packages/pi-knight`, `packages
 
 ## Setup
 
-Node 22 and npm. From the repo root:
+Node 26 and npm. From the repo root:
 
 ```bash
 npm ci
