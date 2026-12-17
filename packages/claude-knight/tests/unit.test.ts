@@ -505,14 +505,14 @@ test("a successful probe keeps a blocking window it did not report", async () =>
 
 test("buildChildEnv passes the active task span to the child as TRACEPARENT", async () => {
   const { startTelemetry, withTaskSpan } = await import("@roundtable/knight-core");
-  const { InMemorySpanExporter, SimpleSpanProcessor } = await import("@opentelemetry/sdk-trace-base");
+  const { InMemorySpanExporter, SimpleSpanProcessor } = await import("@opentelemetry/sdk-trace");
   await withCleanOtelEnv(async () => {
     assert.equal(buildChildEnv("api", {}, {})["TRACEPARENT"], undefined);
     const t = await startTelemetry({
       service: "claude-knight",
       knight: "k",
       env: { OTEL_TRACES_EXPORTER: "otlp" },
-      spanProcessors: [new SimpleSpanProcessor(new InMemorySpanExporter())],
+      spanProcessors: [new SimpleSpanProcessor({ exporter: new InMemorySpanExporter() })],
     });
     try {
       const child = await withTaskSpan({ taskId: "t", knight: "k" }, async () => buildChildEnv("api", {}, {}));

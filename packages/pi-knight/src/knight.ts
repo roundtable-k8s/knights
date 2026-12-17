@@ -471,7 +471,7 @@ export async function executeTask(
     }
   };
   // The model this task actually ran on, captured before the restore swaps it back.
-  let ranModel = modelUsed;
+  let ranModel: string;
   let spans: SessionSpans | undefined;
   let unsubSpans: (() => void) | undefined;
   try {
@@ -479,7 +479,7 @@ export async function executeTask(
       try {
         await sess.setModel(override.model);
       } catch (err) {
-        throw new Error(`Cannot use model "${taskModel}": ${err instanceof Error ? err.message : String(err)}`);
+        throw new Error(`Cannot use model "${taskModel}": ${err instanceof Error ? err.message : String(err)}`, { cause: err });
       }
     }
     if (opts.effort) sess.setThinkingLevel(clampEffortForModel(override?.model ?? sess.model, opts.effort));

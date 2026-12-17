@@ -1,6 +1,6 @@
 import { SpanStatusCode, ROOT_CONTEXT, context, propagation, trace, type Context, type Span, type SpanAttributes } from "@opentelemetry/api";
 import { resourceFromAttributes } from "@opentelemetry/resources";
-import type { SpanProcessor } from "@opentelemetry/sdk-trace-base";
+import type { SpanProcessor } from "@opentelemetry/sdk-trace";
 import { boundText } from "./activity.js";
 import { log } from "./logger.js";
 

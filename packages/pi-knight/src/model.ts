@@ -218,6 +218,7 @@ async function assertServedByEndpoint(modelStr: string, modelName: string, baseU
   } catch (err) {
     throw new Error(
       `Cannot check model "${modelStr}": the model endpoint ${baseUrl}/models did not answer with a model list (${err instanceof Error ? err.message : String(err)})`,
+      { cause: err },
     );
   }
   if (ids.length === 0) {
