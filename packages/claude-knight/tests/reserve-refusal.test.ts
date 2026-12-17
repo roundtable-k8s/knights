@@ -32,7 +32,7 @@ test("a reserve refusal publishes one refused result, records the refusal and ac
   const published: Array<{ id: string; result: TaskResult }> = [];
   const refusedBefore = await count("refused");
 
-  let acks: string[] = [];
+  let acks: string[];
   try {
     await refuseForReserve({
       parsed: parsed("t1"),
@@ -71,7 +71,7 @@ test("a refusal whose publish rejects counts publish_failed and still acks once"
   const { activity } = fakeActivity();
   const failedBefore = await count("publish_failed");
 
-  let acks: string[] = [];
+  let acks: string[];
   try {
     await refuseForReserve({
       parsed: parsed("t2"),

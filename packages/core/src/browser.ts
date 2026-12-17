@@ -99,6 +99,7 @@ export async function runBrowser(args: string[], timeoutMs = 30_000): Promise<st
     const msg = err instanceof Error ? err.message : String(err);
     throw new Error(
       `${msg} (could not connect to the browser at ${CDP_URL()}; is the browser sidecar running?)`,
+      { cause: err },
     );
   }
   return out.length > BROWSER_MAX_OUTPUT

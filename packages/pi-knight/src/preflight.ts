@@ -172,6 +172,7 @@ async function checkReachableAndModel(baseUrl: string, model: Model<Api>): Promi
       `Model endpoint unreachable at ${baseUrl}/models (${msg}). ` +
         `Check the endpoint is running and OPENAI_BASE_URL points at it ` +
         `(for Ollama: http://<host>:11434/v1).`,
+      { cause: err },
     );
   }
   if (!res.ok) {
