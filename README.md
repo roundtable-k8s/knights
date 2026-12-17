@@ -18,7 +18,7 @@ packages/
 
 ## Development
 
-Requires Node 22. From the repo root:
+Requires Node 26. From the repo root:
 
 ```bash
 npm ci               # install all workspaces
@@ -40,7 +40,7 @@ mise in the knight images is a task runner, not an installer. The image pins its
 
 ## Run a knight locally
 
-No cluster needed: Node 22 and a [`nats-server`](https://docs.nats.io/running-a-nats-service/introduction/installation) binary on `PATH` (or in `NATS_SERVER_BIN`). The [`nats` CLI](https://github.com/nats-io/natscli) is optional. Use three terminals at the repo root.
+No cluster needed: Node 26 and a [`nats-server`](https://docs.nats.io/running-a-nats-service/introduction/installation) binary on `PATH` (or in `NATS_SERVER_BIN`). The [`nats` CLI](https://github.com/nats-io/natscli) is optional. Use three terminals at the repo root.
 
 1. Install and build (the runtimes import the built `packages/core`):
 

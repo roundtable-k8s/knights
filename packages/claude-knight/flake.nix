@@ -16,11 +16,11 @@
       forAllSystems = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
 
       # Shared by devShells.default and packages.knight-tools so the two cannot drift.
-      # CI runs Node 22 (actions/setup-node node-version: 22, see .github/workflows/ci.yml),
-      # so nodejs_22 (which bundles npm) is what the build, tests and `npm ci` use.
+      # CI runs Node 26 (actions/setup-node node-version: 26, see .github/workflows/ci.yml),
+      # so nodejs_26 (which bundles npm) is what the build, tests and `npm ci` use.
       devTools =
         pkgs: with pkgs; [
-          nodejs_22
+          nodejs_26
           git
           gh
           jq

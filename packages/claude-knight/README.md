@@ -196,11 +196,11 @@ CK_LIVE_CLAUDE=1 CLAUDE_CODE_OAUTH_TOKEN=… npx tsx --test tests/claude-live.te
 
 ### Nix dev shell
 
-`flake.nix` pins the toolchain CI uses (Node 22 with npm, plus git, gh and jq) to the same nixpkgs revision as
+`flake.nix` pins the toolchain CI uses (Node 26 with npm, plus git, gh and jq) to the same nixpkgs revision as
 roundtable-k8s/roundtable. With Nix and flakes enabled:
 
 ```bash
-nix develop                 # shell with node 22, npm, git, gh, jq
+nix develop                 # shell with node 26, npm, git, gh, jq
 npm ci && npx tsc --noEmit && npm test && npm run build
 nix build .#knight-tools    # the same tools as one environment (result/bin), for spec.tools.flakes
 ```

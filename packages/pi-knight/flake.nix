@@ -1,9 +1,9 @@
 {
   description = "pi-knight: development shell and knight-tools package with the toolchain CI uses";
 
-  # Same nixpkgs pin as roundtable-k8s/roundtable's flake.nix. nodejs_22 here is
-  # 22.23.x, the 22 line that actions/setup-node@v4 (node-version: 22) and the
-  # Dockerfile (node:22.19-slim) both run on.
+  # Same nixpkgs pin as roundtable-k8s/roundtable's flake.nix. nodejs_26 here is
+  # the release line that CI (node-version: 26 in ci.yml) and the Dockerfile
+  # (node:26.15-slim) both run on.
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/2786a2a72088ecf32aea5b3ec52099e6a7cff78f";
 
   outputs =
@@ -20,7 +20,7 @@
       # The single tool list, shared by devShells.default and packages.knight-tools
       # so the two cannot drift apart. npm ships with nodejs.
       devTools = pkgs: [
-        pkgs.nodejs_22
+        pkgs.nodejs_26
         pkgs.git
         pkgs.gh
         pkgs.jq
@@ -51,7 +51,7 @@
           for bin in node npm npx git gh jq; do
             test -x ${knightTools pkgs}/bin/$bin || { echo "knight-tools: missing bin/$bin" >&2; exit 1; }
           done
-          ${knightTools pkgs}/bin/node --version | grep -q '^v22\.'
+          ${knightTools pkgs}/bin/node --version | grep -q '^v26\.'
           touch $out
         '';
       });
