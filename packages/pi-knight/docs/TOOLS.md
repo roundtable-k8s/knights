@@ -41,7 +41,8 @@ Plus system packages via apt: `jq`, `curl`, `git`, `ca-certificates`.
 
 Nix tools (`spec.tools.nix`) come from the operator's tools image, mounted read-only at `/nix`.
 The entrypoint only puts `$KNIGHT_NIX_PROFILE/bin` (default `/nix/profile/bin`) on `PATH`; it never
-installs Nix or builds a flake at start-up. Without a `/nix` mount the step is skipped.
+installs Nix or builds a flake at start-up. Without a `/nix` mount the step is skipped. A `nodejs`
+package there is for the agent's work only: the knight process always runs on the image's own Node.
 
 ### Layer 2: Knight-Specific Tools
 

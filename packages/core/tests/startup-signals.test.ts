@@ -172,7 +172,7 @@ describe("startup-signals.sh (entrypoint)", () => {
       assert.equal(statements[0], '. "$(dirname "$0")/startup-signals.sh"', pkg);
       assert.doesNotMatch(src, /mise-\w+\.sh|rt_mise|\/config\/mise\.toml/, `${pkg}: per-knight mise installer removed`);
       assert.doesNotMatch(src, /rt_bootstrap_nix|nix build|nix-lib|nix-env/, `${pkg}: legacy Nix installers removed`);
-      assert.equal(statements.at(-1), "exec node --import ./scripts/early-signals.mjs dist/index.js 3>&-", pkg);
+      assert.equal(statements.at(-1), "exec /usr/local/bin/node --import ./scripts/early-signals.mjs dist/index.js 3>&-", `${pkg}: starts on the image's own Node, not one from the knight's tools`);
       const dockerfile = readFileSync(resolve(import.meta.dirname, "..", "..", pkg, "Dockerfile"), "utf8");
       assert.match(dockerfile, /COPY packages\/core\/scripts\/startup-signals\.sh \.\/scripts\/startup-signals\.sh/, pkg);
       assert.match(dockerfile, /COPY packages\/core\/scripts\/early-signals\.mjs \.\/scripts\/early-signals\.mjs/, pkg);
