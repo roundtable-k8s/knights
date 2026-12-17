@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_MAX_CONCURRENT_TASKS, loadBaseConfig, maxConcurrentTasks, parseTopics, positiveIntEnv, floatEnv } from "../src/config.js";
+import { DEFAULT_MAX_CONCURRENT_TASKS, loadBaseConfig, maxConcurrentTasks, parseTopics, positiveIntEnv, floatEnv, sessionModeFromEnv } from "../src/config.js";
 
 test("loadBaseConfig applies defaults", () => {
   assert.deepEqual(loadBaseConfig({ KNIGHT_NAME: "k" }), {
@@ -14,7 +14,27 @@ test("loadBaseConfig applies defaults", () => {
     logLevel: "info",
     taskTimeoutMs: 1_800_000,
     drainTimeoutMs: 1_840_000,
+    sessionMode: "run",
   });
+});
+
+test("KNIGHT_SESSION_MODE: default run, trimmed and case-insensitive, unknown refused", () => {
+  const mode = (v?: string) => loadBaseConfig({ KNIGHT_NAME: "k", ...(v === undefined ? {} : { KNIGHT_SESSION_MODE: v }) }).sessionMode;
+  assert.equal(mode(), "run");
+  assert.equal(mode(""), "run");
+  assert.equal(mode("  "), "run");
+  assert.equal(mode("fresh"), "fresh");
+  assert.equal(mode(" FRESH "), "fresh");
+  assert.equal(mode("Run"), "run");
+  assert.throws(() => mode("session"), /KNIGHT_SESSION_MODE must be "run" or "fresh", got "session"/);
+});
+
+test("sessionModeFromEnv: a runtime override wins over KNIGHT_SESSION_MODE", () => {
+  assert.equal(sessionModeFromEnv({ KNIGHT_SESSION_MODE: "fresh", X_MODE: "run" }, "X_MODE"), "run");
+  assert.equal(sessionModeFromEnv({ KNIGHT_SESSION_MODE: "fresh", X_MODE: "" }, "X_MODE"), "fresh");
+  assert.equal(sessionModeFromEnv({ X_MODE: "fresh" }, "X_MODE"), "fresh");
+  assert.equal(sessionModeFromEnv({}, "X_MODE"), "run");
+  assert.throws(() => sessionModeFromEnv({ X_MODE: "nope" }, "X_MODE"), /X_MODE must be/);
 });
 
 test("loadBaseConfig reads env overrides", () => {

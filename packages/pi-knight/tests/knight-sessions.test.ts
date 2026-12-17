@@ -3,8 +3,9 @@ import assert from "node:assert/strict";
 import { mkdtempSync, existsSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { executeTask, workspaceName, __setSessionFactoryForTests, __setTaskModelResolverForTests, __slotKeysForTests } from "../src/knight.ts";
-import type { KnightConfig } from "../src/config.ts";
+import { INVALID_SESSION_MODES, SESSION_MODE_CASES } from "@roundtable/knight-core";
+import { executeTask, findSession, workspaceName, __setSessionFactoryForTests, __setTaskModelResolverForTests, __slotKeysForTests } from "../src/knight.ts";
+import { loadConfig, type KnightConfig } from "../src/config.ts";
 
 // Minimal fake AgentSession: records prompts as messages so we can see what each
 // session accumulated.
@@ -483,5 +484,72 @@ test("executeTask: per-task effort sets the thinking level for that task, then r
   await executeTask("t2", config, undefined, "run-e", "te2");
   assert.equal(s.during, "off");
   assert.deepEqual(s.levels, ["high", "off"]);
+  __setSessionFactoryForTests(null);
+});
+
+// ── KNIGHT_SESSION_MODE (core's session-mode contract, shared with claude-knight) ──
+
+const withMode = (mode: "run" | "fresh" | undefined) => ({ ...config, ...(mode ? { sessionMode: mode } : {}) }) as KnightConfig;
+
+for (const c of SESSION_MODE_CASES) {
+  test(`session mode contract: ${c.name}`, async () => {
+    const { created } = setup();
+    const cfg = withMode(c.mode);
+    await executeTask("first", cfg, undefined, c.runIds[0], "c1");
+    await executeTask("second", cfg, undefined, c.runIds[1], "c2");
+    assert.equal(created.length, c.shared ? 1 : 2);
+    const last = created.at(-1)!.messages.map((m) => m.content);
+    assert.equal(last.includes("first"), c.shared, "the second task sees the first one's messages only when shared");
+    __setSessionFactoryForTests(null);
+  });
+}
+
+test("session mode contract: pi-knight refuses an unknown KNIGHT_SESSION_MODE", () => {
+  const env = { KNIGHT_NAME: "k", SUBSCRIBE_TOPICS: "a.b" };
+  assert.equal(loadConfig(env).sessionMode, "run");
+  assert.equal(loadConfig({ ...env, KNIGHT_SESSION_MODE: "Fresh" }).sessionMode, "fresh");
+  for (const v of INVALID_SESSION_MODES) assert.throws(() => loadConfig({ ...env, KNIGHT_SESSION_MODE: v }), /KNIGHT_SESSION_MODE/);
+});
+
+test("fresh mode: parallel steps of one run serialise, so neither removes the other's workspace", async () => {
+  const log: string[] = [];
+  const { created, cwds } = slowSetup(log);
+  const cfg = withMode("fresh");
+  await Promise.all([
+    executeTask("p1", cfg, undefined, "run-par", "t1"),
+    executeTask("p2", cfg, undefined, "run-par", "t2"),
+  ]);
+  // slowSetup asserts the workspace exists while each step prompts.
+  assert.deepEqual(log, ["start p1", "end p1", "start p2", "end p2"]);
+  assert.equal(created.length, 2);
+  assert.equal(cwds[0], cwds[1], "both steps use the run's workspace");
+  assert.ok(!existsSync(cwds[0]!));
+  // Different runs still overlap.
+  log.length = 0;
+  await Promise.all([executeTask("x", cfg, undefined, "run-x", "t3"), executeTask("y", cfg, undefined, "run-y", "t4")]);
+  assert.deepEqual(log.slice(0, 2).sort(), ["start x", "start y"]);
+  __setSessionFactoryForTests(null);
+});
+
+test("fresh mode: findSession by runId returns the run's most recent live session", async () => {
+  const { created } = setup();
+  const cfg = withMode("fresh");
+  await executeTask("one", cfg, undefined, "run-f", "f1");
+  await executeTask("other", cfg, undefined, "run-g", "g1");
+  await executeTask("two", cfg, undefined, "run-f", "f2");
+  assert.equal(findSession({ runId: "run-f" }), created[2] as any);
+  assert.equal(findSession({ runId: "run-g" }), created[1] as any);
+  assert.equal(findSession({ runId: "f1" }), created[0] as any, "a step's own task id still finds its session");
+  assert.equal(findSession({ runId: "nope" }), null);
+  __setSessionFactoryForTests(null);
+});
+
+test("fresh mode: finished sessions stay bounded by the slot cap and are disposed", async () => {
+  const { created, disposed } = setup();
+  const cfg = withMode("fresh");
+  for (let i = 0; i < 12; i++) await executeTask(`s${i}`, cfg, undefined, "run-cap", `cap${i}`);
+  assert.equal(created.length, 12);
+  assert.equal(__slotKeysForTests().length, 8, "the cap (MIN_SESSIONS) holds");
+  assert.deepEqual(disposed, [1, 2, 3, 4], "the oldest idle sessions are disposed");
   __setSessionFactoryForTests(null);
 });

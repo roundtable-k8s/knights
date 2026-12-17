@@ -1,5 +1,5 @@
 import os from "node:os";
-import { normalizeEffort, floatEnv, intEnv, loadBaseConfig, maxConcurrentTasks, parseTopics, requireEnv, type BaseKnightConfig, type Effort } from "@roundtable/knight-core";
+import { normalizeEffort, floatEnv, intEnv, loadBaseConfig, maxConcurrentTasks, parseTopics, requireEnv, sessionModeFromEnv, type BaseKnightConfig, type Effort } from "@roundtable/knight-core";
 
 /**
  * Runtime configuration. The first block is the env contract the Roundtable
@@ -54,8 +54,6 @@ export interface KnightConfig extends BaseKnightConfig {
   mcpServersJson: string | undefined;
   /** Extra built-in tools to disallow, comma separated. */
   extraDisallowedTools: string[];
-  /** "run" (resume within a chain run, fresh otherwise) | "fresh" (every task new). */
-  sessionMode: "run" | "fresh";
   /** Stop taking tasks once a plan window is this full (0-1; 1 disables). Subscription mode only. */
   planReserve: number;
 }
@@ -103,10 +101,6 @@ export function loadConfig(env: Env = process.env): KnightConfig {
   if (runtime !== "sdk" && runtime !== "cli") {
     throw new Error(`CLAUDE_RUNTIME must be "sdk" or "cli", got "${runtime}"`);
   }
-  const sessionMode = (env["CLAUDE_SESSION_MODE"] ?? "run").toLowerCase();
-  if (sessionMode !== "run" && sessionMode !== "fresh") {
-    throw new Error(`CLAUDE_SESSION_MODE must be "run" or "fresh", got "${sessionMode}"`);
-  }
   const knightModel = env["KNIGHT_MODEL"] ?? "";
   const workDir = env["KNIGHT_WORKDIR"] ?? "/data";
 
@@ -137,7 +131,8 @@ export function loadConfig(env: Env = process.env): KnightConfig {
     configDir: env["KNIGHT_CONFIG_DIR"] ?? "/config",
     mcpServersJson: env["MCP_SERVERS_JSON"] || undefined,
     extraDisallowedTools: (env["CLAUDE_DISALLOWED_TOOLS"] ?? "").split(",").map((s) => s.trim()).filter(Boolean),
-    sessionMode: sessionMode as "run" | "fresh",
+    // CLAUDE_SESSION_MODE, kept from before KNIGHT_SESSION_MODE, wins over it (like CLAUDE_EFFORT).
+    sessionMode: sessionModeFromEnv(env, "CLAUDE_SESSION_MODE"),
     planReserve: planReserveFromEnv(env),
   };
 }

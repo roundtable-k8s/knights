@@ -98,6 +98,22 @@ Pi-Knight uses Pi's SDK directly — native API calls, no CLI subprocess, no pro
 
 Apache-2.0 (see [LICENSE](../../LICENSE))
 
+## Sessions
+
+`KNIGHT_SESSION_MODE` (shared with claude-knight, parsed in `packages/core`) decides how tasks map onto
+pi sessions:
+
+- `run` (default): the steps of one chain run (`runId`) are prompts on one session and see each other's
+  messages. Context grows with every step until pi auto-compacts, but the provider prompt cache stays warm.
+- `fresh`: every task gets its own session, even with a `runId`, so a step starts with only what its
+  prompt hands it. Use it for long chains that already pass step outputs through templates. Follow-up
+  tasks sent with an earlier `runId` no longer continue that run's conversation either.
+
+A task without a `runId` always gets a fresh session. In both modes the steps of one run execute one
+at a time, since they share the run's workspace directory; different runs execute concurrently. The value
+is trimmed and case-insensitive; anything other than `run` or `fresh` stops start-up. It does not touch
+long-term memory or session notes on the data volume, only the conversation.
+
 ## Draining on rollout
 
 On `SIGTERM` the knight stops fetching new tasks, `/ready` returns 503 (`"status": "draining"`) so the pod

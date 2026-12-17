@@ -45,9 +45,13 @@ SDK's platform package already ships (byte-identical to `@anthropic-ai/claude-co
 version), so there is one copy of the CLI, not two. `CLAUDE_CODE_VERSION` in the Dockerfile pins it; a version
 that differs from the SDK's bundled CLI is installed on its own, and the build checks `claude --version`.
 
-- **Sessions.** Steps of one chain run (`runId`) resume the same Claude Code session; a new run or an ad-hoc
-  task starts fresh. Long-term memory lives in files on the PVC (`MEMORY.md`, `memory/`, `session-notes/`),
-  as the knight contract in `defaults/AGENTS.md` asks. `CLAUDE_SESSION_MODE=fresh` disables resume.
+- **Sessions.** `KNIGHT_SESSION_MODE` (shared with pi-knight; `CLAUDE_SESSION_MODE`, when set, wins over it).
+  `run` (default): steps of one chain run (`runId`) resume the same Claude Code session, which keeps the
+  prompt cache warm but carries the whole run's context into each later step. `fresh`: every task starts a
+  new session, so a step sees only its own prompt; follow-up tasks sent with an earlier `runId` no longer
+  continue that conversation either. A new run or an ad-hoc task always starts fresh, and in both modes the
+  steps of one run execute one at a time. Long-term memory lives in files on the PVC (`MEMORY.md`,
+  `memory/`, `session-notes/`), as the knight contract in `defaults/AGENTS.md` asks; `fresh` does not touch it.
 - **Unattended.** `bypassPermissions`, interactive tools disabled (AskUserQuestion, plan mode, cron, …), and the
   Bash guardrails (claude-knight's own list in `src/guardrails.ts`) enforced by a `PreToolUse` hook (a command hook in `cli`, in process in `sdk`). Blocked: `rm -rf /`, `mkfs`, `dd of=/dev/…`, `chmod 777`, and
   `git push` with a `-f`/`--force` flag token (`--force-with-lease` is allowed). Blocked calls are logged with the
@@ -144,7 +148,7 @@ A task payload may carry an optional `model` (a Claude alias or `claude-*` id); 
 | `CLAUDE_PLAN_RESERVE` | `0.8` | 0–1; `1` disables; re-read on every check |
 | `CLAUDE_MAX_TURNS` | `0` (none) | turn cap per task |
 | `CLAUDE_MAX_BUDGET_USD` | `0` (none) | per-task cap at API-equivalent prices |
-| `CLAUDE_SESSION_MODE` | `run` | `run` or `fresh` |
+| `CLAUDE_SESSION_MODE` | `KNIGHT_SESSION_MODE`, else `run` | `run` or `fresh` (see Sessions); trimmed, case-insensitive, an unknown value stops start-up. `KNIGHT_SESSION_MODE` is the setting shared with pi-knight |
 | `MCP_SERVERS_JSON` | — | extra MCP servers (`{"mcpServers":{…}}` or a bare map); merged over `/config/mcp.json` |
 | `CLAUDE_DISALLOWED_TOOLS` | — | extra built-ins to disable, comma separated |
 | `CLAUDE_CONFIG_DIR` | `/data/.claude-home` | Claude Code state, sessions, linked skills |

@@ -28,6 +28,40 @@ export interface BaseKnightConfig {
   memoryRoot?: string;
   /** NATS KV bucket with the table's agent cards (KNIGHT_CARDS_BUCKET); unset on older operators. */
   cardsBucket?: string;
+  /**
+   * KNIGHT_SESSION_MODE: "run" (default) shares one session across the tasks of a chain run;
+   * "fresh" gives every task its own session. A task without a runId is always fresh.
+   */
+  sessionMode: SessionMode;
+}
+
+/** How a runtime maps tasks onto agent sessions (KNIGHT_SESSION_MODE). */
+export type SessionMode = "run" | "fresh";
+
+/** The default session mode: tasks of one chain run share a session. */
+export const DEFAULT_SESSION_MODE: SessionMode = "run";
+
+/**
+ * Parse a session mode setting: trimmed, case-insensitive; unset or empty is undefined.
+ * An unknown value throws, naming the variable, so a typo fails at start-up.
+ */
+export function parseSessionMode(name: string, raw: string | undefined): SessionMode | undefined {
+  const v = raw?.trim().toLowerCase();
+  if (!v) return undefined;
+  if (v !== "run" && v !== "fresh") throw new Error(`${name} must be "run" or "fresh", got "${raw}"`);
+  return v;
+}
+
+/**
+ * The session mode: `override` (a runtime-specific variable such as CLAUDE_SESSION_MODE) wins
+ * over KNIGHT_SESSION_MODE; both unset means "run". The one place the mode is parsed.
+ */
+export function sessionModeFromEnv(env: Env, override?: string): SessionMode {
+  return (
+    (override ? parseSessionMode(override, env[override]) : undefined) ??
+    parseSessionMode("KNIGHT_SESSION_MODE", env["KNIGHT_SESSION_MODE"]) ??
+    DEFAULT_SESSION_MODE
+  );
 }
 
 export function requireEnv(env: Env, name: string): string {
@@ -131,6 +165,7 @@ export function loadBaseConfig(env: Env = process.env): BaseKnightConfig {
     ...(env["KNIGHT_MEMORY_DIR"] ? { memoryDir: env["KNIGHT_MEMORY_DIR"] } : {}),
     ...(env["KNIGHT_MEMORY_ROOT"] ? { memoryRoot: env["KNIGHT_MEMORY_ROOT"] } : {}),
     ...(cardsBucket ? { cardsBucket } : {}),
+    sessionMode: sessionModeFromEnv(env),
   };
 }
 
