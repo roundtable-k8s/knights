@@ -4,13 +4,14 @@
  * (sdk runtime). Both produce the same message stream (stream.ts), so sessions,
  * cost accounting and result classification are shared.
  *
- * Sessions: with CLAUDE_SESSION_MODE=run (default), tasks carrying the same
- * chain runId resume the same Claude Code session, so a chain's steps share
- * context, and a new runId starts fresh (the same no-bleed rule pi-knight
- * follows, #31). Tasks without a runId start a fresh session: unlike pi-knight's
- * forever-session, an ever-growing Claude Code session would spend plan limits
- * on re-reading old context. Long-term memory lives in files on the PVC
- * (MEMORY.md, memory/*.md), as the knight contract already asks.
+ * Sessions (config.sessionMode: KNIGHT_SESSION_MODE, overridden by
+ * CLAUDE_SESSION_MODE): in "run" mode (default), tasks carrying the same chain
+ * runId resume the same Claude Code session, so a chain's steps share context,
+ * and a new runId starts fresh (the same no-bleed rule pi-knight follows, #31).
+ * In "fresh" mode every task starts a new session. Tasks without a runId always
+ * start fresh, as on pi-knight. Steps of one run are serialised in both modes
+ * (withRunLock). Long-term memory lives in files on the PVC (MEMORY.md,
+ * memory/*.md), as the knight contract already asks.
  */
 import { query, type Options, type SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import { existsSync, mkdirSync, symlinkSync } from "node:fs";
