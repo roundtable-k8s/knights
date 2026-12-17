@@ -1,7 +1,7 @@
 import test, { beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { SpanStatusCode, trace } from "@opentelemetry/api";
-import { InMemorySpanExporter, SimpleSpanProcessor } from "@opentelemetry/sdk-trace-base";
+import { InMemorySpanExporter, SimpleSpanProcessor } from "@opentelemetry/sdk-trace";
 import { startTelemetry, withTaskSpan } from "@roundtable/knight-core";
 import { SessionSpans } from "../src/spans.ts";
 import { isolateOtelEnv, resetOtelApiGlobal } from "../../core/tests/helpers/otel-env.js";
@@ -23,7 +23,7 @@ const events = (toolError = false): any[] => [
 async function setup() {
   process.env.OTEL_TRACES_EXPORTER = "otlp";
   const exporter = new InMemorySpanExporter();
-  const processor = new SimpleSpanProcessor(exporter);
+  const processor = new SimpleSpanProcessor({ exporter });
   const t = await startTelemetry({ service: "pi-knight", knight: "k", spanProcessors: [processor] });
   return { exporter, t, processor };
 }

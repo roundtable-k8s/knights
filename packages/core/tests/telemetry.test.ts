@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { context, propagation, trace, metrics } from "@opentelemetry/api";
-import { InMemorySpanExporter, SimpleSpanProcessor } from "@opentelemetry/sdk-trace-base";
+import { InMemorySpanExporter, SimpleSpanProcessor } from "@opentelemetry/sdk-trace";
 import { initLogger, log } from "../src/logger.js";
 import { startTelemetry, telemetryEnabled, type Telemetry, resourceDefaults, withTaskSpan } from "../src/telemetry.js";
 import { traceparentEnv } from "../src/trace-context.js";
@@ -41,7 +41,7 @@ test("OTEL_SDK_DISABLED=true (as on knight pods) keeps the bootstrap off even wi
   process.env.OTEL_SDK_DISABLED = "true";
   process.env.OTEL_TRACES_EXPORTER = "otlp";
   const exporter = new InMemorySpanExporter();
-  const processor = new SimpleSpanProcessor(exporter);
+  const processor = new SimpleSpanProcessor({ exporter });
   await withTelemetry({ service: "s", knight: "k", spanProcessors: [processor] }, async (t) => {
     assert.equal(t.enabled, false);
     await withTaskSpan({ taskId: "t", knight: "k" }, async () => 1);
@@ -91,7 +91,7 @@ test("resource defaults add knight/table/service unless the env already sets the
 
 test("one task yields one invoke_agent root span with attributes; logs inside carry trace_id", async () => {
   const exporter = new InMemorySpanExporter();
-  const processor = new SimpleSpanProcessor(exporter);
+  const processor = new SimpleSpanProcessor({ exporter });
   const meterProviderBefore = metrics.getMeterProvider();
   const { finished: spans, lines, tp } = await withTelemetry(
     {
@@ -157,7 +157,7 @@ test("one task yields one invoke_agent root span with attributes; logs inside ca
 
 test("task span carries retry_of and queued_ms only when given, queue wait clamped to 0", async () => {
   const exporter = new InMemorySpanExporter();
-  const processor = new SimpleSpanProcessor(exporter);
+  const processor = new SimpleSpanProcessor({ exporter });
   const spans = await withTelemetry({ service: "s", knight: "k", env: { OTEL_TRACES_EXPORTER: "otlp" }, spanProcessors: [processor] }, async () => {
     await withTaskSpan({ taskId: "t2", attempt: 2, knight: "k", retryOf: "t1", queuedMs: 1234 }, async () => 1);
     await withTaskSpan({ taskId: "t3", knight: "k" }, async () => 1);
@@ -175,7 +175,7 @@ test("task span carries retry_of and queued_ms only when given, queue wait clamp
 
 test("a throwing task still ends its span with error status", async () => {
   const exporter = new InMemorySpanExporter();
-  const processor = new SimpleSpanProcessor(exporter);
+  const processor = new SimpleSpanProcessor({ exporter });
   const [s] = await withTelemetry({ service: "s", knight: "k", env: { OTEL_TRACES_EXPORTER: "otlp" }, spanProcessors: [processor] }, async () => {
     await assert.rejects(withTaskSpan({ taskId: "t", knight: "k" }, async () => { throw new Error("boom"); }), /boom/);
     await processor.forceFlush();
@@ -186,7 +186,7 @@ test("a throwing task still ends its span with error status", async () => {
 
 async function spanWithParent(parent?: { traceparent?: string; tracestate?: string }) {
   const exporter = new InMemorySpanExporter();
-  const processor = new SimpleSpanProcessor(exporter);
+  const processor = new SimpleSpanProcessor({ exporter });
   let logged = "";
   const spans = await withTelemetry({ service: "s", knight: "k", env: { OTEL_TRACES_EXPORTER: "otlp" }, spanProcessors: [processor] }, async () => {
     await withTaskSpan({ taskId: "t", knight: "k", parent }, async () => { logged = trace.getActiveSpan()!.spanContext().traceId; return 1; });
@@ -215,7 +215,7 @@ test("missing or malformed trace headers give a root span", async () => {
 
 test("task span carries runtime, chain, step and token usage; absent when unset", async () => {
   const exporter = new InMemorySpanExporter();
-  const processor = new SimpleSpanProcessor(exporter);
+  const processor = new SimpleSpanProcessor({ exporter });
   const [a, b, c] = await withTelemetry({ service: "pi-knight", knight: "k", env: { OTEL_TRACES_EXPORTER: "otlp" }, spanProcessors: [processor] }, async () => {
     await withTaskSpan(
       { taskId: "a", knight: "k", runtime: "claude", chain: "c1", step: "s1" },
@@ -287,7 +287,7 @@ test("default OTLP path: with only OTEL_EXPORTER_OTLP_ENDPOINT the SDK exports s
 
 test("a stray percent sign in OTEL_RESOURCE_ATTRIBUTES does not stop telemetry; the value is kept as written and only the key is logged", async () => {
   const exporter = new InMemorySpanExporter();
-  const processor = new SimpleSpanProcessor(exporter);
+  const processor = new SimpleSpanProcessor({ exporter });
   const logs = captureLogs();
   initLogger("galahad", "info", "dev");
   const env = { OTEL_TRACES_EXPORTER: "otlp", OTEL_RESOURCE_ATTRIBUTES: "a=50%,b=ok,c=x%zz" };
@@ -313,7 +313,7 @@ test("a stray percent sign in OTEL_RESOURCE_ATTRIBUTES does not stop telemetry; 
 
 test("a throwing span outcome still resolves to the task result, and the span ends without error status", async () => {
   const exporter = new InMemorySpanExporter();
-  const processor = new SimpleSpanProcessor(exporter);
+  const processor = new SimpleSpanProcessor({ exporter });
   const logs = captureLogs();
   initLogger("galahad", "info", "dev");
   const [result, spans] = await withTelemetry({ service: "s", knight: "k", env: { OTEL_TRACES_EXPORTER: "otlp" }, spanProcessors: [processor] }, async () => {

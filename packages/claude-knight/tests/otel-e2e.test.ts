@@ -22,7 +22,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
-import { InMemorySpanExporter, SimpleSpanProcessor } from "@opentelemetry/sdk-trace-base";
+import { InMemorySpanExporter, SimpleSpanProcessor } from "@opentelemetry/sdk-trace";
 import { startTelemetry, withTaskSpan, type Telemetry } from "@roundtable/knight-core";
 import { loadConfig, type KnightConfig } from "../src/config.js";
 import { executeTask, resetKnightState, type ExecuteOverrides } from "../src/knight.js";
@@ -102,7 +102,7 @@ before(async () => {
     service: "claude-knight",
     knight: "Gawain",
     env: { OTEL_TRACES_EXPORTER: "otlp" },
-    spanProcessors: [new SimpleSpanProcessor(spanExporter)],
+    spanProcessors: [new SimpleSpanProcessor({ exporter: spanExporter })],
   });
   // A clean environment (nothing from the developer's own Claude Code setup), plus the
   // telemetry and trace-context variables the knight adds for the child.
