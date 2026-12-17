@@ -141,4 +141,6 @@ if [ -n "${GITHUB_TOKEN_FILE:-}" ]; then
 fi
 
 log "Phase 5: Starting claude-knight"
-exec node --import ./scripts/early-signals.mjs dist/index.js 3>&-
+# The image's own Node, by full path: PATH puts the knight's tools first, and a
+# nodejs package there is for the agent's work, not for running this process.
+exec /usr/local/bin/node --import ./scripts/early-signals.mjs dist/index.js 3>&-
