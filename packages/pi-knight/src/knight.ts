@@ -61,6 +61,10 @@ export interface TaskResult {
  * unrelated tasks never share context (#53). Nothing is resumed from PVC history at
  * startup: createAgentSession is given no sessionManager, so pi creates a new file.
  *
+ * With KNIGHT_SESSION_MODE=fresh every task gets its own `task:<taskId>` slot, even with a
+ * runId; the slot keeps the runId so findSession can still target the run. Steps of one run
+ * stay serialised by a per-run lock (runLocks), because they share the run's workspace.
+ *
  * The map is in LRU order and capped; only idle sessions are evicted (and disposed).
  */
 interface SessionSlot {
@@ -74,6 +78,27 @@ interface SessionSlot {
 }
 const slots = new Map<string, SessionSlot>();
 let lastActive: SessionSlot | null = null;
+
+/**
+ * Fresh mode only: tail of each run's queue. In run mode the run's slot lock already
+ * serialises its steps; in fresh mode each step has its own slot, so this keeps two steps of
+ * one run from using (and removing) the run's workspace at the same time.
+ */
+const runLocks = new Map<string, Promise<void>>();
+
+/** Queue behind the run's earlier steps; resolves with the release function. */
+async function acquireRunLock(runId: string): Promise<() => void> {
+  const prev = runLocks.get(runId) ?? Promise.resolve();
+  let release!: () => void;
+  const mine = new Promise<void>((r) => (release = r));
+  const chained = prev.then(() => mine);
+  runLocks.set(runId, chained);
+  await prev;
+  return () => {
+    release();
+    if (runLocks.get(runId) === chained) runLocks.delete(runId);
+  };
+}
 
 /** Where per-task workspaces live: <root>/<runId|taskId> (KNIGHT_WORK_ROOT, else <KNIGHT_DATA_DIR>/work). */
 const WORK_ROOT = () => dataPaths().workRoot;
@@ -89,9 +114,10 @@ export function getActiveSession(): AgentSession | null {
  * Used by introspect `recent`/`tree` so a request can target one run instead of "most recent".
  */
 export function findSession(sel: { runId?: string; sessionId?: string }): AgentSession | null {
-  for (const slot of slots.values()) {
+  // Newest first: in fresh mode a run has one slot per step, and the latest step is wanted.
+  for (const slot of [...slots.values()].reverse()) {
     if (!slot.session) continue;
-    if (sel.runId && (slot.key === `run:${sel.runId}` || slot.key === `task:${sel.runId}`)) return slot.session;
+    if (sel.runId && (slot.runId === sel.runId || slot.key === `run:${sel.runId}` || slot.key === `task:${sel.runId}`)) return slot.session;
     if (sel.sessionId && slot.session.getSessionStats().sessionId === sel.sessionId) return slot.session;
   }
   return null;
@@ -200,6 +226,7 @@ export function __setSessionFactoryForTests(
 ): void {
   sessionFactory = f ?? ((c, cwd) => createSession(c, cwd));
   slots.clear();
+  runLocks.clear();
   lastActive = null;
 }
 
@@ -367,7 +394,8 @@ function resolvedModelName(m: { provider?: string; id?: string } | undefined, re
  * Execute a task on its run's session (see SessionSlot).
  *
  * Tasks of one chain run (same runId) are prompts on the same session and share
- * context, serialised. A task without a runId, or with a different one, gets its own
+ * context, serialised; with KNIGHT_SESSION_MODE=fresh each gets its own session but they
+ * still run one at a time. A task without a runId, or with a different one, gets its own
  * session and runs concurrently (#53) — cross-task memory lives in files on the PVC. Pi SDK auto-compacts when
  * context grows too large.
  */
@@ -379,14 +407,22 @@ export async function executeTask(
   taskId?: string,
   opts: { model?: string; effort?: Effort; activity?: TaskActivity; timeoutMs?: number; startedAt?: number } = {},
 ): Promise<TaskResult> {
-  // Same runId → same session, queued behind that run's earlier steps; anything else
-  // runs on its own session, concurrently. Run-less tasks never share one (#31, #53).
+  // Same runId → same session (run mode) or a new one (fresh mode), queued behind that run's
+  // earlier steps either way; anything else runs on its own session, concurrently. Run-less
+  // tasks never share one (#31, #53).
   const id = taskId || randomUUID();
   const startedAt = opts.startedAt ?? Date.now();
-  const slot = getSlot(runId ? `run:${runId}` : `task:${id}`, runId || undefined, config);
+  const fresh = config.sessionMode === "fresh";
+  // Fresh mode: wait for the run's earlier steps before taking a slot, so queued steps hold none.
+  const releaseRun = fresh && runId ? await acquireRunLock(runId) : undefined;
+  const slot = getSlot(runId && !fresh ? `run:${runId}` : `task:${id}`, runId || undefined, config);
   const prevLock = slot.lock;
-  let releaseLock!: () => void;
-  slot.lock = new Promise((resolve) => { releaseLock = resolve; });
+  let releaseSlot!: () => void;
+  slot.lock = new Promise((resolve) => { releaseSlot = resolve; });
+  const releaseLock = () => {
+    releaseSlot();
+    releaseRun?.();
+  };
   slot.pending++;
   await prevLock;
 

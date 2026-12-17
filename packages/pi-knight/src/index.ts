@@ -38,6 +38,7 @@ async function main(): Promise<void> {
     model: config.knightModel,
     topics: config.subscribeTopics,
     thinking: config.thinkingLevel,
+    sessionMode: config.sessionMode,
   });
 
   // Start health/metrics HTTP server

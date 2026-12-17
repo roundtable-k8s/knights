@@ -18,6 +18,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { INVALID_SESSION_MODES, SESSION_MODE_CASES } from "@roundtable/knight-core";
 import { loadConfig, type KnightConfig } from "../src/config.js";
 import { buildCliInvocation, type CliInvocation, parseStreamLine, shellQuote } from "../src/cli-runner.js";
 import { DISALLOWED_TOOLS, taskWorkDir, executeTask, getRecentTasks, resetKnightState } from "../src/knight.js";
@@ -392,6 +393,30 @@ test("chain steps resume one session; fresh mode never resumes", async () => {
   await run("s1", "run-C", fresh);
   await run("s2", "run-C", fresh);
   assert.equal(flag(lastCall().argv, "--resume"), undefined);
+});
+
+// KNIGHT_SESSION_MODE: core's session-mode contract, shared with pi-knight.
+for (const c of SESSION_MODE_CASES) {
+  test(`session mode contract: ${c.name}`, async () => {
+    useFixture("success");
+    const cfg = loadConfig({ ...env, ...(c.mode ? { KNIGHT_SESSION_MODE: c.mode } : {}) });
+    await run("first", c.runIds[0], cfg);
+    assert.equal(flag(lastCall().argv, "--resume"), undefined);
+    await run("second", c.runIds[1], cfg);
+    const sid = readFileSync(fixture("success"), "utf8").match(/"session_id":"([^"]+)"/)![1];
+    assert.equal(flag(lastCall().argv, "--resume"), c.shared ? sid : undefined);
+  });
+}
+
+test("session mode contract: claude-knight refuses an unknown mode; CLAUDE_SESSION_MODE wins over KNIGHT_SESSION_MODE", () => {
+  for (const v of INVALID_SESSION_MODES) {
+    assert.throws(() => loadConfig({ ...env, KNIGHT_SESSION_MODE: v }), /KNIGHT_SESSION_MODE/);
+    assert.throws(() => loadConfig({ ...env, CLAUDE_SESSION_MODE: v }), /CLAUDE_SESSION_MODE/);
+  }
+  assert.equal(loadConfig({ ...env, KNIGHT_SESSION_MODE: "fresh" }).sessionMode, "fresh");
+  assert.equal(loadConfig({ ...env, KNIGHT_SESSION_MODE: "fresh", CLAUDE_SESSION_MODE: "run" }).sessionMode, "run");
+  assert.equal(loadConfig({ ...env, KNIGHT_SESSION_MODE: "run", CLAUDE_SESSION_MODE: " FRESH " }).sessionMode, "fresh");
+  assert.equal(loadConfig({ ...env, KNIGHT_SESSION_MODE: "fresh", CLAUDE_SESSION_MODE: "" }).sessionMode, "fresh");
 });
 
 test("concurrent tasks get distinct working directories, removed afterwards", async () => {
