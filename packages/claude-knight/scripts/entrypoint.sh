@@ -98,6 +98,7 @@ rt_phase_mark "Phase 2"
 # ──────────────────────────────────────────────────────────────────
 if [ -d "/vault" ]; then
   VAULT_WRITABLE="false"
+  # Keep this list the same as VAULT_WRITE_PATHS in packages/core/src/vault.ts (checked by its test).
   for wpath in Briefings Roundtable; do
     if [ -d "/vault/$wpath" ]; then
       if touch "/vault/$wpath/.write-test" 2>/dev/null; then
