@@ -39,7 +39,7 @@ test("entrypoint write-check folder lists match VAULT_WRITE_PATHS", () => {
     const src = readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
     const match = /^\s*for wpath in ([^;\n]+);\s*do/m.exec(src);
     assert.ok(match, `${rel}: no "for wpath in …; do" loop found`);
-    const folders = match[1].trim().split(/\s+/).map((f) => `${f}/`);
+    const folders = (match[1] ?? "").trim().split(/\s+/).map((f) => `${f}/`);
     assert.deepEqual(folders, expected, `${rel}: folder list differs from VAULT_WRITE_PATHS`);
   }
 });
