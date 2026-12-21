@@ -94,10 +94,6 @@ Pi-Knight uses Pi's SDK directly — native API calls, no CLI subprocess, no pro
 - **Small footprint** — just the packages
 - **Hackable** — TypeScript, well-documented
 
-## License
-
-Apache-2.0 (see [LICENSE](../../LICENSE))
-
 ## Sessions
 
 `KNIGHT_SESSION_MODE` (shared with claude-knight, parsed in `packages/core`) decides how tasks map onto
@@ -141,3 +137,7 @@ End the answer with a fenced block tagged `artifacts` holding a JSON array to pu
 ````
 
 Each entry needs a `name` and a `url` (http/https) or a workspace-relative `path`; invalid entries are dropped, at most 20 are kept. See `packages/core/contract/README.md`.
+
+## License
+
+Apache-2.0 (see [LICENSE](../../LICENSE))
