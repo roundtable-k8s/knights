@@ -89,10 +89,10 @@ A task payload may carry an optional `model` (`provider/model`, routing suffixes
 | `MAX_CONCURRENT_TASKS` | Max parallel task execution (same default in claude-knight; the operator always sets it) | `1` |
 
 ### Sessions
-Every task gets a fresh agent session unless it continues a chain run: tasks
-carrying the same operator `runId` (`TaskPayload.RunID`) share one session, while a
-new `runId` — or no `runId` at all (ad-hoc NATS tasks) — starts a fresh session, so
-context never bleeds between tasks. A pristine pre-warmed session is adopted rather
+In `run` mode (the default) tasks carrying the same operator `runId` (`TaskPayload.RunID`)
+share one session, while a new `runId` — or no `runId` at all (ad-hoc NATS tasks) — starts
+a fresh session, so context never bleeds between tasks. With `KNIGHT_SESSION_MODE=fresh`
+every task gets its own session, whatever its `runId`. A pristine pre-warmed session is adopted rather
 than recreated. Prior session history is never resumed at startup; long-term memory
 lives in files on the PVC (`MEMORY.md`, `memory/*.md`). Every session is persisted as a JSONL
 file under `$KNIGHT_DATA_DIR/sessions` (default `/data/sessions`); old files are pruned at startup and on each run change.
