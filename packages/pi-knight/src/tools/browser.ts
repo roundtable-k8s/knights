@@ -73,7 +73,7 @@ function textResult(text: string): ToolResult {
 
 /** Default screenshot path under the knight's scratch root (pruned on a schedule). */
 function defaultScreenshotPath(): string {
-  const root = scratchRoot() ?? "/data/scratch";
+  const root = scratchRoot() ?? join(process.env["KNIGHT_DATA_DIR"] || "/data", "scratch");
   return join(root, "screenshots", `${new Date().toISOString().replace(/[:.]/g, "-")}.png`);
 }
 

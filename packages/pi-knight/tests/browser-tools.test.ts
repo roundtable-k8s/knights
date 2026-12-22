@@ -132,6 +132,27 @@ test("screenshot without a path saves under the scratch root", async () => {
   }
 });
 
+test("screenshot without a path falls back under KNIGHT_DATA_DIR when the scratch root is disabled", async () => {
+  enableBrowser();
+  const dataDir = mkdtempSync(join(tmpdir(), "pk-data-"));
+  const saved = { data: process.env.KNIGHT_DATA_DIR, scratch: process.env.KNIGHT_SCRATCH_DIR };
+  process.env.KNIGHT_DATA_DIR = dataDir;
+  process.env.KNIGHT_SCRATCH_DIR = "/"; // unsafe root, so scratchRoot() returns null
+  fake();
+  try {
+    const r = await run("browser_screenshot", {});
+    const argv = calls.at(-1)!;
+    assert.equal(argv[0], "screenshot");
+    assert.match(argv[1]!, /\.png$/);
+    assert.ok(argv[1]!.startsWith(join(dataDir, "scratch", "screenshots") + "/"), `default path is under ${dataDir}/scratch`);
+    assert.equal(r.content[0].type, "image");
+  } finally {
+    if (saved.data === undefined) delete process.env.KNIGHT_DATA_DIR; else process.env.KNIGHT_DATA_DIR = saved.data;
+    if (saved.scratch === undefined) delete process.env.KNIGHT_SCRATCH_DIR; else process.env.KNIGHT_SCRATCH_DIR = saved.scratch;
+    rmSync(dataDir, { recursive: true, force: true });
+  }
+});
+
 test("a failing command rejects so the SDK records a tool error", async () => {
   enableBrowser();
   setBrowserExec(async (_b, a) => { if (a[0] === "connect") return ""; throw new Error("bad"); });
