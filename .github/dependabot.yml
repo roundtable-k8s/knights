@@ -7,6 +7,12 @@ updates:
     groups:
       npm-minor-patch:
         update-types: [minor, patch]
+    ignore:
+      # typescript-eslint's peer range is typescript ">=4.8.4 <6.1.0", so TypeScript 7
+      # cannot install. Revisit when typescript-eslint supports it:
+      # https://github.com/typescript-eslint/typescript-eslint/issues/10940
+      - dependency-name: typescript
+        versions: [">=6.1.0"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
