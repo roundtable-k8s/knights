@@ -2,7 +2,7 @@ import { test, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { setBrowserExec } from "@roundtable/knight-core";
 import { browserTools } from "../src/tools/browser.js";
 
@@ -118,6 +118,7 @@ test("screenshot returns the PNG inline and passes the path as one argv element"
 test("screenshot without a path saves under the scratch root", async () => {
   enableBrowser();
   const dir = mkdtempSync(join(tmpdir(), "pk-scratch-"));
+  const savedScratch = process.env.KNIGHT_SCRATCH_DIR;
   process.env.KNIGHT_SCRATCH_DIR = dir;
   fake();
   try {
@@ -128,7 +129,30 @@ test("screenshot without a path saves under the scratch root", async () => {
     assert.ok(argv[1]!.startsWith(dir), "default path is under the scratch root");
     assert.equal(r.content[0].type, "image");
   } finally {
+    if (savedScratch === undefined) delete process.env.KNIGHT_SCRATCH_DIR; else process.env.KNIGHT_SCRATCH_DIR = savedScratch;
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("screenshot without a path resolves a relative KNIGHT_DATA_DIR to an absolute path", async () => {
+  enableBrowser();
+  const relDir = `pk-rel-data-${process.pid}-${Date.now()}`;
+  const saved = { data: process.env.KNIGHT_DATA_DIR, scratch: process.env.KNIGHT_SCRATCH_DIR };
+  process.env.KNIGHT_DATA_DIR = relDir;
+  process.env.KNIGHT_SCRATCH_DIR = "/"; // unsafe root, so scratchRoot() returns null
+  fake();
+  try {
+    const r = await run("browser_screenshot", {});
+    const argv = calls.at(-1)!;
+    assert.equal(argv[0], "screenshot");
+    assert.ok(resolve(argv[1]!) === argv[1], "default path is absolute");
+    assert.match(argv[1]!, /\.png$/);
+    assert.ok(argv[1]!.startsWith(resolve(relDir, "scratch", "screenshots") + "/"), `default path is under ${resolve(relDir)}/scratch`);
+    assert.equal(r.content[0].type, "image");
+  } finally {
+    if (saved.data === undefined) delete process.env.KNIGHT_DATA_DIR; else process.env.KNIGHT_DATA_DIR = saved.data;
+    if (saved.scratch === undefined) delete process.env.KNIGHT_SCRATCH_DIR; else process.env.KNIGHT_SCRATCH_DIR = saved.scratch;
+    rmSync(resolve(relDir), { recursive: true, force: true });
   }
 });
 

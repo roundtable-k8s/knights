@@ -23,7 +23,7 @@
  */
 
 import { mkdirSync, readFileSync, statSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { Type } from "typebox";
 import { defineTool } from "@earendil-works/pi-coding-agent";
 import { browserCdpConfigured, browserEnabled, chromeExecutable, runBrowser, scratchRoot } from "@roundtable/knight-core";
@@ -73,7 +73,7 @@ function textResult(text: string): ToolResult {
 
 /** Default screenshot path under the knight's scratch root (pruned on a schedule). */
 function defaultScreenshotPath(): string {
-  const root = scratchRoot() ?? join(process.env["KNIGHT_DATA_DIR"] || "/data", "scratch");
+  const root = scratchRoot() ?? resolve(process.env["KNIGHT_DATA_DIR"] || "/data", "scratch");
   return join(root, "screenshots", `${new Date().toISOString().replace(/[:.]/g, "-")}.png`);
 }
 
