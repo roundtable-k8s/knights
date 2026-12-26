@@ -78,7 +78,7 @@ COPY packages/core/scripts/early-signals.mjs ./scripts/early-signals.mjs
 # second ~360 MB copy; otherwise the pinned CLI is installed on its own. Either
 # way the build fails unless `claude --version` reports the pinned version.
 # Bump by hand: check https://www.npmjs.com/package/@anthropic-ai/claude-code (no Renovate or Dependabot bumps this ARG).
-ARG CLAUDE_CODE_VERSION=2.1.329
+ARG CLAUDE_CODE_VERSION=2.1.358
 RUN set -eu; \
     sdk_cli="$(jq -r .claudeCodeVersion node_modules/@anthropic-ai/claude-agent-sdk/package.json)"; \
     sdk_bin=/app/node_modules/@anthropic-ai/claude-agent-sdk-linux-x64/claude; \

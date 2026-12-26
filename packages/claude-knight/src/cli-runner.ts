@@ -12,7 +12,7 @@
  * The prompt goes in on stdin, so its size is not bound by argv limits.
  *
  * Every flag used here was checked against `claude --help` of the pinned CLI
- * (2.1.329), except --max-turns and --append-system-prompt-file, which the CLI
+ * (2.1.358), except --max-turns and --append-system-prompt-file, which the CLI
  * accepts without listing them (the Agent SDK passes --max-turns itself); the
  * end-to-end test in tests/cli-e2e.test.ts runs the real binary with all of them.
  */
