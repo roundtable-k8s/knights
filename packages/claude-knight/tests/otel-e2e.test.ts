@@ -7,7 +7,7 @@
  * span (via TRACEPARENT) and that the prompt content is in the export, and
  * absent with ROUNDTABLE_TELEMETRY_CAPTURE_CONTENT=false.
  *
- * Observed with the pinned CLI (2.1.329): it honours OTEL_EXPORTER_OTLP_PROTOCOL=http/json
+ * Observed with the pinned CLI (2.1.358): it honours OTEL_EXPORTER_OTLP_PROTOCOL=http/json
  * and the *_EXPORT_INTERVAL variables, exports claude_code.interaction with
  * parent = the TRACEPARENT span, and puts the prompt on that span and on the
  * user_prompt log event. The CLI exits after -p without waiting, so the test waits

@@ -104,6 +104,19 @@ test("real claude -p: system prompt, model and tool set", { skip, timeout: 120_0
   for (const t of ["AskUserQuestion", "CronCreate", "EnterPlanMode"]) assert.ok(!tools.includes(t), `${t} disallowed`);
 });
 
+test("real claude -p: opus and sonnet aliases resolve to the 5.6 models; CLAUDE_EFFORT reaches the API", { skip, timeout: 120_000 }, async () => {
+  const modelOf = async (model: string, effort?: string) => {
+    const before = mock.requests.length;
+    const r = await run("ECHO_SYSTEM <runtime_context>", undefined, { claudeModel: model, ...(effort ? { effort } : {}) } as Partial<KnightConfig>);
+    assert.equal(r.success, true, r.error);
+    return mock.requests.slice(before).filter((q) => q.path === "/v1/messages").at(-1)!.body;
+  };
+  assert.equal((await modelOf("sonnet")).model, "claude-sonnet-5-6");
+  const opus = await modelOf("opus", "high");
+  assert.equal(opus.model, "claude-opus-5-6");
+  assert.equal(opus.output_config?.effort, "high");
+});
+
 test("real claude -p: Round Table tools over the stdio MCP server", { skip, timeout: 120_000 }, async () => {
   const r = await run('CALL_TOOL: mcp__roundtable__nats_publish {"subject":"rt.alerts.test","message":"hi"}');
   assert.equal(r.success, true, r.error);
